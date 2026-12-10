@@ -1,5 +1,5 @@
 """Polar Transformer diagnostics at the training length and beyond: per-head scalars, the evidence log W and the step
-shares alpha_r, alpha_t by position, the key precision, and the residual RMS by depth (dka/polar_diagnostics.py), on
+shares alpha_r, alpha_t by position, the key precision, and the residual RMS by depth (polar_transformer/polar_diagnostics.py), on
 the first --n-seq test blocks of each length. The evidence sums over every visible key, so it grows with the context
 and the shares drift toward 1 beyond the training length; this shows by how much. Results go to
 <run dir>/polar_diag_long.txt and are printed.
@@ -17,9 +17,9 @@ import os
 import torch
 
 from eval_extrapolation import latest_checkpoint, test_blocks
-from dka.polar_diagnostics import polar_diagnostics, format_polar_diagnostics
-from dka.training.lm_data import load_tokenizer
-from dka.training.presets import build_language_model
+from polar_transformer.polar_diagnostics import polar_diagnostics, format_polar_diagnostics
+from polar_transformer.training.lm_data import load_tokenizer
+from polar_transformer.training.presets import build_language_model
 
 
 def main():

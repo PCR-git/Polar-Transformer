@@ -1,6 +1,6 @@
 """
 Checks of the Polar Transformer model (Polar Transformer.tex, Sections 3.1-3.6 and Appendix A), using the literal
-reference implementation in dka/polar_reference.py.
+reference implementation in polar_transformer/polar_reference.py.
 
 Two kinds of check:
   * the reference against independent computations (Monte Carlo simulation of the polar model, autograd,
@@ -19,7 +19,7 @@ import torch
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 
-from dka.polar_reference import (inner, norm, realify, complexify, transition, key_precision, student_t_weight,
+from polar_transformer.polar_reference import (inner, norm, realify, complexify, transition, key_precision, student_t_weight,
                                  exponential_weight, robust_penalty, welsch_penalty, proximal_step, polar_head,
                                  polar_attention)
 

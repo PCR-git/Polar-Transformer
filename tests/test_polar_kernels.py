@@ -1,6 +1,6 @@
 """
-Checks of the vectorized Polar Transformer kernels in dka/polar_kernels.py against the literal reference
-(dka/polar_reference.py), their limits, and their numerical behavior in float32 and bfloat16.
+Checks of the vectorized Polar Transformer kernels in polar_transformer/polar_kernels.py against the literal reference
+(polar_transformer/polar_reference.py), their limits, and their numerical behavior in float32 and bfloat16.
 
     python tests/test_polar_kernels.py
 """
@@ -15,10 +15,10 @@ import torch.nn.functional as F
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 
-from dka.kernels import rotate, rotation_angles
-from dka.polar_kernels import (sq_norm, unit, key_precision, agreement, log_weights, evidence, step_shares,
+from polar_transformer.kernels import rotate, rotation_angles
+from polar_transformer.polar_kernels import (sq_norm, unit, key_precision, agreement, log_weights, evidence, step_shares,
                                estimate, proximal_step)
-from dka import polar_reference as ref
+from polar_transformer import polar_reference as ref
 
 C128, F64 = torch.complex128, torch.float64
 

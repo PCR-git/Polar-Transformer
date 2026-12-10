@@ -33,9 +33,9 @@ def main():
     budget = 60 * float(argv[argv.index("--budget-min") + 1]) if "--budget-min" in argv else 45 * 60
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from common import REPO, latest_run, load_model
-    import dka.dka_attention as da
+    import polar_transformer.dka_attention as da
     from eval_extrapolation import test_blocks
-    from dka.training.lm_data import load_tokenizer
+    from polar_transformer.training.lm_data import load_tokenizer
 
     dev = torch.device("cuda")
     model, _ = load_model(latest_run("D3.b1.r1e4"), dev)

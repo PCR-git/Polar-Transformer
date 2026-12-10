@@ -1,7 +1,7 @@
 import torch
 from tqdm import tqdm
 
-from dka import MultiheadIsotropicRFA, MultiheadIsotropicDKA
+from polar_transformer import MultiheadIsotropicRFA, MultiheadIsotropicDKA
 
 ##########################################################################################
 ##########################################################################################

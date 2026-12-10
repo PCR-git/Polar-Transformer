@@ -14,7 +14,7 @@ Specification (the decisions behind the layer)
 Representation. A head with d real channels holds n = d / 2 complex coordinates, each with its own frequency omega_k
 (no lift: the projections are d_model x d_model, and the conjugate partners at -omega_k are implied). The inner
 product is <a, b> = Re(a^dagger b), the Euclidean product of the stored real channels; realify() lays the channels
-out as (re_0, im_0, re_1, im_1, ...), the pair layout of dka.kernels.rotate.
+out as (re_0, im_0, re_1, im_1, ...), the pair layout of polar_transformer.kernels.rotate.
 
 Dynamics. Phi(tau) = e^{i Omega tau}, Omega = diag(omega): unitary, so transport preserves norms and inner products,
 and Phi_ij = Phi(t_i - t_j) = Phi+_i Phi-_j with Phi+-[k, i] = e^{+-i omega_k t_i} (RoPE).

@@ -3,9 +3,9 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "dynamical-kernel-attention"
+name = "polar-transformer"
 version = "0.1.0"
-description = "Dynamical Kernel Attention (DKA), built on Robust Filter Attention (RFA)"
+description = "The Polar Transformer, built on Dynamical Kernel Attention (DKA) and Robust Filter Attention (RFA)"
 readme = "README.md"
 license = { file = "LICENSE" }
 authors = [{ name = "Peter Racioppo" }]
@@ -25,5 +25,5 @@ notebooks = ["scipy", "jupyter"]
 compile = ['triton-windows>=3.7,<3.8; sys_platform == "win32"']  # torch.compile on Windows; Linux torch wheels include Triton
 
 [tool.setuptools]
-# Only dka (with dka.model, dka.training, dka.utils) is installed; dynamics/ and visualization/ serve the notebooks.
-packages = { find = { include = ["dka*"] } }
+# Only polar_transformer (with .model, .training, .utils) is installed; dynamics/ and visualization/ serve the notebooks.
+packages = { find = { include = ["polar_transformer*"] } }

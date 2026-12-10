@@ -36,12 +36,12 @@ import sys
 import time
 import torch
 import eval_eviction as ev
-from dka.attention import MultiheadIsotropicRFA
-from dka.dka_attention import MultiheadIsotropicDKA
-from dka.model.baselines import MultiHeadAttentionLayer
-from dka.training.lm_data import load_tokenizer
-from dka.training.presets import build_language_model
-from dka.utils import seed_everything
+from polar_transformer.attention import MultiheadIsotropicRFA
+from polar_transformer.dka_attention import MultiheadIsotropicDKA
+from polar_transformer.model.baselines import MultiHeadAttentionLayer
+from polar_transformer.training.lm_data import load_tokenizer
+from polar_transformer.training.presets import build_language_model
+from polar_transformer.utils import seed_everything
 from eval_extrapolation import test_blocks
 
 GAPS = (0, 64, 128, 256, 384, 512, 768, 1024, 1536, 2048, 3072)

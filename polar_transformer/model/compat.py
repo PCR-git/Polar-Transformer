@@ -9,7 +9,7 @@ DKA layers instead (same args for the dynamics and noise).
 
 import torch.nn as nn
 
-from dka import RFAConfig, DKAConfig, PolarConfig
+from polar_transformer import RFAConfig, DKAConfig, PolarConfig
 from .blocks import Block, build_attention
 from .config import AttentionConfig, BackboneConfig
 from .baselines import MultiHeadAttentionLayer

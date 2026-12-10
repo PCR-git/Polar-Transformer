@@ -1,6 +1,6 @@
 import torch.nn as nn
 
-from dka import (RFAConfig, DKAConfig, PolarConfig, MultiheadIsotropicRFA, MultiheadIsotropicDKA,
+from polar_transformer import (RFAConfig, DKAConfig, PolarConfig, MultiheadIsotropicRFA, MultiheadIsotropicDKA,
                  MultiheadPolarAttention)
 from .config import AttentionConfig, BackboneConfig
 from .baselines import MultiHeadAttentionLayer

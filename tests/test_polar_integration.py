@@ -16,11 +16,11 @@ import torch
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 
-from dka import MultiheadPolarAttention, PolarConfig
-from dka.model.baselines import MultiHeadAttentionLayer
-from dka.polar_diagnostics import polar_diagnostics, format_polar_diagnostics, position_bins
-from dka.training import single_epoch_lm
-from dka.training.presets import make_args, build_language_model, PRESETS
+from polar_transformer import MultiheadPolarAttention, PolarConfig
+from polar_transformer.model.baselines import MultiHeadAttentionLayer
+from polar_transformer.polar_diagnostics import polar_diagnostics, format_polar_diagnostics, position_bins
+from polar_transformer.training import single_epoch_lm
+from polar_transformer.training.presets import make_args, build_language_model, PRESETS
 
 SMALL = dict(num_blocks=2, d_e=64, d_k_total=64, d_v_total=64, n_heads=4, vocab_size=101, seq_len=32)
 

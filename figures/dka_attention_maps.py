@@ -22,7 +22,7 @@ from mpl_toolkits.axes_grid1 import make_axes_locatable
 
 from common import IMAGES, REPO, latest_run, load_model
 from eval_extrapolation import test_blocks
-from dka.training.lm_data import load_tokenizer
+from polar_transformer.training.lm_data import load_tokenizer
 
 
 @torch.no_grad()

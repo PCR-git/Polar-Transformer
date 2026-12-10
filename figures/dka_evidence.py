@@ -29,7 +29,7 @@ import torch.nn.functional as F
 from common import IMAGES, REPO, latest_run, load_model   # puts the repo on sys.path
 from eval_extrapolation import test_blocks
 from eval_retrieval import build_trials
-from dka.training.lm_data import load_tokenizer
+from polar_transformer.training.lm_data import load_tokenizer
 
 N, P = 512, 64
 N_BLOCKS, N_TRIALS = 128, 64

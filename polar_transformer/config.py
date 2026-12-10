@@ -87,10 +87,10 @@ class RFAConfig:
     max_exponent: float = 0.0
 
     # --- Computation: "explicit" (weights materialized, chunked over queries), "two_pass" (the two softmax passes
-    # of dka.flex, the form of the fused kernel; weights still materialized), "flex" (the two passes through
+    # of polar_transformer.flex, the form of the fused kernel; weights still materialized), "flex" (the two passes through
     # FlexAttention, memory linear in the length; mu > 0 in every head) or "blocked" (the fused kernel's reference
-    # for the lean RFA, dka/fused_reference.py: flat precision and the exponential weight) or "triton" (the lean RFA
-    # through the fused kernel, dka/fused.py) ---
+    # for the lean RFA, polar_transformer/fused_reference.py: flat precision and the exponential weight) or "triton" (the lean RFA
+    # through the fused kernel, polar_transformer/fused.py) ---
     kernel: Literal["explicit", "two_pass", "flex", "blocked", "triton"] = "explicit"
 
     def __post_init__(self):
@@ -254,7 +254,7 @@ class DKAConfig:
     # from 0.01 (softplus, not weight-decayed). "static": s_h in the static heads only; "all": in every head; None: off.
     # "default" (DKA-S): "static" when there are static heads and temperature=True, else None; tempering every head
     # costs ~10% in the fused kernel and is not expected to help the decaying heads. Needs temperature=True and kernel
-    # 'explicit' or 'triton' (per-row kappa in dka/fused.py) ---
+    # 'explicit' or 'triton' (per-row kappa in polar_transformer/fused.py) ---
     length_temper: Optional[Literal["static", "all", "default"]] = "default"
 
     # --- Output: "innovation" = W_o dV (the paper); "estimate" = W_o (V + dV), the new estimate itself, as in RFA's
@@ -361,11 +361,11 @@ class DKAConfig:
     # whether they strengthen
     learn_decay_init: Optional[float] = None
     # How the update is computed: "explicit" materializes every pair's weight (the reference, with diagnostics);
-    # "two_pass" writes it as two softmax passes (dka/flex.py), the form a fused kernel computes; "flex" computes
+    # "two_pass" writes it as two softmax passes (polar_transformer/flex.py), the form a fused kernel computes; "flex" computes
     # those passes with FlexAttention (GPU; memory linear in the length; no per-pair diagnostics); "blocked" is the
-    # fused kernel's reference (dka/fused_reference.py: one pass, tile by tile, hand-written backward; slow);
-    # "triton" is the fused kernel (dka/fused.py; so far the lean variant: flat precision and the exponential weight);
-    # "triton_window" is its per-head windowed copy (dka/fused_window.py): head h keeps the lags below its window
+    # fused kernel's reference (polar_transformer/fused_reference.py: one pass, tile by tile, hand-written backward; slow);
+    # "triton" is the fused kernel (polar_transformer/fused.py; so far the lean variant: flat precision and the exponential weight);
+    # "triton_window" is its per-head windowed copy (polar_transformer/fused_window.py): head h keeps the lags below its window
     kernel: Literal["explicit", "two_pass", "flex", "blocked", "triton", "triton_window"] = "explicit"
     # kernel="triton_window": each head keeps the lags below ceil(window_horizons / mu_h), window_horizons of its
     # horizons (a dropped key weighs at most e^{-window_horizons} times an agreeing key at lag 0, for any input),
@@ -549,7 +549,7 @@ _RFA_ONLY_ARGS = {"additive_bias_type": 1, "multiplicative_bias_type": 1, "use_f
 class PolarConfig:
     """
     Configuration of a multi-head Polar Transformer attention layer (Polar Transformer.tex, Algorithm 1; the spec is
-    the docstring of dka/polar_reference.py).
+    the docstring of polar_transformer/polar_reference.py).
 
     No lift: the projections are d_model -> n_heads * head_dim, and a head's head_dim real channels are head_dim / 2
     complex coordinates, one frequency each, in RoPE's pair layout. d = head_dim in the log-weights.

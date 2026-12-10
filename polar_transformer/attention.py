@@ -141,7 +141,7 @@ class MultiheadIsotropicRFA(nn.Module):
         V = self._project_in(self.W_v, Z_v)
         V_agg = rotate(V, cos, -sin) if c.rotate_values else V
 
-        if c.kernel != "explicit":                # the two softmax passes (dka.flex)
+        if c.kernel != "explicit":                # the two softmax passes (polar_transformer.flex)
             if return_metadata:
                 raise ValueError(f"return_metadata needs kernel='explicit' (got {c.kernel!r})")
             null = self._null_logit(p) if c.prior == "tokens" else None

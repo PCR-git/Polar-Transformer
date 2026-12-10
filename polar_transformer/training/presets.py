@@ -67,7 +67,7 @@ BASE_ARGS = dict(
     baseline_qk_norm=False,           # unit-normalized queries and keys, score g_h cos(q, k) (polar DKA's test)
     yarn_original_length=None,        # inference: e.g. --set yarn_original_length=512 applies YaRN to RoPE models
 
-    # Polar Transformer (only used when attention_type="polar"; no lift only; dka.PolarConfig documents each flag)
+    # Polar Transformer (only used when attention_type="polar"; no lift only; polar_transformer.PolarConfig documents each flag)
     polar_weight="exponential",       # "exponential" (softmax) or "student_t"
     polar_init_nu_t=16.0,             # initial nu_t of the Student-t weight
     polar_key_magnitude=True,         # learned eta^2: token-specific key precision (False: eta = 0, QK-norm attention)
@@ -439,7 +439,7 @@ PRESETS.setdefault("D3.b1.r1e4.lmu.diag.lr01", dict(_DIAG, train_decay_lr_scale=
 
 # The scale-up on PG-19: 12 layers x 768, 12 heads (152M, embedding tied to the output head; about 20 tokens per
 # parameter for one pass), fused kernels (DKA:
-# the lean variant, flat precision and the exponential weight, through dka/fused.py; the others: dka_kernel="flex") and
+# the lean variant, flat precision and the exponential weight, through polar_transformer/fused.py; the others: dka_kernel="flex") and
 # bf16, micro-batches of 8192 tokens accumulated to 262k tokens per optimizer step, learning rate 6e-4, embedding
 # init N(0, 0.02), one pass over PG-19 (3.07B tokens) in 10 parts: <base>.pg<1024|2048|4096>. The learning-rate check:
 # <base>.pg<context>.lr<lr>, 300M tokens (a fixed subset of the pass) in 3 parts, same schedule shape
@@ -576,12 +576,12 @@ def ffn_width(args, d):
 def backbone_config(args):
     """Typed BackboneConfig of the model described by `args`: the paper's 20M layout is LayerNorm and a ReLU FFN of
     width 4 d (norm_type="layer", ffn_type="relu"); the 152M runs use RMSNorm and SwiGLU ("rms", "swiglu")."""
-    from dka.model import BackboneConfig
-    from dka.model.compat import attention_config_from_args, rfa_config_from_args, rfa_backbone_config
+    from polar_transformer.model import BackboneConfig
+    from polar_transformer.model.compat import attention_config_from_args, rfa_config_from_args, rfa_backbone_config
     norm, ffn = getattr(args, "norm_type", "layer"), getattr(args, "ffn_type", "relu")
     lift = 1 if getattr(args, "no_lift", False) else 2   # no_lift: d -> d projections in every model (heads of standard width)
     if is_polar(args):
-        from dka.model.compat import polar_config_from_args
+        from polar_transformer.model.compat import polar_config_from_args
         attention = polar_config_from_args(args, args.d_e, args.n_heads, lift * args.d_e)
         return BackboneConfig(attention=attention, n_blocks=args.num_blocks, ffn_dim=ffn_width(args, args.d_e),
                               norm=norm, attn_norm=args.use_real_input_norm, ffn_norm=args.use_real_output_norm,
@@ -598,12 +598,12 @@ def backbone_config(args):
 
 
 def build_backbone(args):
-    from dka.model import Backbone
+    from polar_transformer.model import Backbone
     return Backbone(backbone_config(args), grad_checkpointing=args.grad_checkpointing)
 
 
 def build_language_model(args, embed_init_std=None):
     """embed_init_std=None is the published runs' N(0, 1) embedding init; 0.02 is the usual choice."""
-    from dka.model import LanguageModel
+    from polar_transformer.model import LanguageModel
     return LanguageModel(build_backbone(args), vocab_size=args.vocab_size, embed_dim=args.d_e,
                          embed_init_std=embed_init_std)

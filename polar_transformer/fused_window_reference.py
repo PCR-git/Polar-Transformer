@@ -2,7 +2,7 @@
 Per-head windowed DKA kernel, stage 1: the specification of the windowed lean update, a dense reference of it, and
 the window policy. Pure PyTorch (no Triton), so it runs on the CPU.
 
-The lean update (flat precision, exponential weight) of dka/fused.py, per batch element and head, with q, k:
+The lean update (flat precision, exponential weight) of polar_transformer/fused.py, per batch element and head, with q, k:
 [N, 2D] (the rotated queries and keys flattened), v: [N, Dv], positions t and per-head constants mu and
 kappa = tau / (nu eta^2), keeps pair (i, j) iff j <= i (if causal) and the lag is below the head's window W_h:
 
@@ -11,7 +11,7 @@ kappa = tau / (nu eta^2), keeps pair (i, j) iff j <= i (if causal) and the lag i
 
     o1 = sum_j softmax_j(w) v_j,   lse1 = logsumexp_j(w),   lse2 = logsumexp_j(w + log E)   (over kept pairs).
 
-Lag 0 is always kept (W_h >= 1); W_h >= the largest lag gives the full update of dka/fused.py. The layer adds
+Lag 0 is always kept (W_h >= 1); W_h >= the largest lag gives the full update of polar_transformer/fused.py. The layer adds
 -log eta^2 to both log-sum-exps and combines the null slot outside the kernel (flex.combine), as for the full kernel.
 
 The window policies, each optionally capped at the training length, depend only on the head's parameters and the

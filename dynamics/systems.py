@@ -1,7 +1,7 @@
 import torch
 import torch.nn as nn
 
-from dka.utils import complex_matmul
+from polar_transformer.utils import complex_matmul
 
 ##########################################################################################
 ##########################################################################################

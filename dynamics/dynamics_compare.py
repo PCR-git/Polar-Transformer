@@ -25,7 +25,7 @@ References, computed on the test trajectories without training:
                                     # stationary data (x0 from the stationary law), trained at length 101, tested
                                     # at 400: positions beyond 101 measure length extrapolation
     python dynamics/dynamics_compare.py --steps 300 --seeds 0 --decays 0.01 --models dka   # quick test
-    python dynamics/dynamics_compare.py --check                           # oracle vs dka.reference
+    python dynamics/dynamics_compare.py --check                           # oracle vs polar_transformer.reference
 """
 
 import os as _os, sys as _sys
@@ -44,9 +44,9 @@ import torch
 import torch.nn as nn
 from matplotlib import pyplot as plt
 
-from dka.model import build_rfa_layer
-from dka.training.presets import make_args
-from dka.utils import complex_matmul, seed_everything
+from polar_transformer.model import build_rfa_layer
+from polar_transformer.training.presets import make_args
+from polar_transformer.utils import complex_matmul, seed_everything
 
 MODELS = ("rfa", "rfa_inn", "dka", "dka_z")
 LABELS = {"rfa": "RFA (estimate)", "rfa_inn": "RFA (innovation)", "dka": "DKA", "dka_z": "DKA + inflation"}
@@ -151,7 +151,7 @@ def kalman_predictions(Z, P0):
 def measurement_models(Phis, Vs, V_inf, R, inflation):
     """
     Per lag k: (Phi_k, H_k, Sigma_k) of the transported measurement x_hat = Phi_k z_{i-k} as a measurement of
-    x_i, by Gaussian conditioning with past-state prior N(0, V_inf + inflation I), as dka.reference.
+    x_i, by Gaussian conditioning with past-state prior N(0, V_inf + inflation I), as polar_transformer.reference.
     inflation = inf gives RFA's flat prior (H = I, Sigma = V_k + Phi_k R Phi_k^T).
     """
     out = []
@@ -202,10 +202,10 @@ def oracle_predictions(Z, inflation, gated):
 
 def check_oracle():
     """
-    composite_estimates(gated=True) equals z_i + dV_i of dka.reference.dka_update (nu -> infinity, flat
+    composite_estimates(gated=True) equals z_i + dV_i of polar_transformer.reference.dka_update (nu -> infinity, flat
     proximal prior); gated=False equals the weighted least-squares solution over all transported measurements.
     """
-    from dka.reference import dka_update, transition, dle_covariance, stationary_covariance
+    from polar_transformer.reference import dka_update, transition, dle_covariance, stationary_covariance
     torch.manual_seed(0)
     A = spiral_matrix().to(torch.complex128)
     Q, R = 0.3 * torch.eye(2, dtype=torch.complex128), torch.eye(2, dtype=torch.complex128)
@@ -231,7 +231,7 @@ def check_oracle():
                     rhs.append(Ls @ Phi @ Z[b, i - k])
                 x = torch.linalg.lstsq(torch.cat(rows), torch.cat(rhs)).solution
                 assert (x - plain[b, i]).abs().max() < 1e-8, (m, b, i)
-    print("oracle matches dka.reference.dka_update (Gaussian weights) and least squares (unit weights)")
+    print("oracle matches polar_transformer.reference.dka_update (Gaussian weights) and least squares (unit weights)")
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -499,7 +499,7 @@ def main():
     p.add_argument("--lr", type=float, default=1e-2)
     p.add_argument("--test-samples", type=int, default=1024)
     p.add_argument("--log-every", type=int, default=20)
-    p.add_argument("--check", action="store_true", help="check the oracle against dka.reference and exit")
+    p.add_argument("--check", action="store_true", help="check the oracle against polar_transformer.reference and exit")
     p.add_argument("--references-only", action="store_true", help="compute the untrained references and exit")
     p.add_argument("--data", choices=("transient", "stationary"), default="transient",
                    help="training and test data: the notebook's spirals from radius 20, or x0 from the stationary law")

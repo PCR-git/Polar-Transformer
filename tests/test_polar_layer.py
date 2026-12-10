@@ -1,6 +1,6 @@
 """
-Checks of the Polar Transformer attention layer (dka/polar_attention.py): against the literal reference
-(dka/polar_reference.py), against the baseline attention in its exact limits (QK-norm RoPE attention with the three
+Checks of the Polar Transformer attention layer (polar_transformer/polar_attention.py): against the literal reference
+(polar_transformer/polar_reference.py), against the baseline attention in its exact limits (QK-norm RoPE attention with the three
 changes off; the learned null slot at c_r = c_t, eta = 0), the XSA limit, invariances, causality, gradients and
 numerics.
 
@@ -17,10 +17,10 @@ from torch.func import functional_call
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 
-from dka import PolarConfig, MultiheadPolarAttention
-from dka import polar_reference as ref
-from dka.model.config import AttentionConfig
-from dka.model.baselines import MultiHeadAttentionLayer
+from polar_transformer import PolarConfig, MultiheadPolarAttention
+from polar_transformer import polar_reference as ref
+from polar_transformer.model.config import AttentionConfig
+from polar_transformer.model.baselines import MultiHeadAttentionLayer
 
 F64 = torch.float64
 D_MODEL, H, HD = 12, 3, 4            # width H * HD = D_MODEL, so W_o can be the identity

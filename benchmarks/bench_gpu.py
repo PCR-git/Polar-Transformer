@@ -41,9 +41,9 @@ def child(spec):
     import torch
     warnings.filterwarnings("ignore")
     sys.path.insert(0, REPO)
-    from dka import MultiheadIsotropicDKA, MultiheadIsotropicRFA
-    from dka.model.baselines import MultiHeadAttentionLayer
-    from dka.training.presets import make_args, build_language_model
+    from polar_transformer import MultiheadIsotropicDKA, MultiheadIsotropicRFA
+    from polar_transformer.model.baselines import MultiHeadAttentionLayer
+    from polar_transformer.training.presets import make_args, build_language_model
     dev = torch.device("cuda")
     B, N = spec["batch"], spec["N"]
     torch.manual_seed(0)

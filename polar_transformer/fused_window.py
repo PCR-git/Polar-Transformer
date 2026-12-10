@@ -1,15 +1,15 @@
 """
-Fused DKA kernel with per-head windows (Triton): a separate copy of the lean DKA kernel of dka/fused.py,
+Fused DKA kernel with per-head windows (Triton): a separate copy of the lean DKA kernel of polar_transformer/fused.py,
 to which per-head key windows are added stage by stage (key j is kept for query i iff i - j < W_h; each
 program skips the key blocks entirely outside its window). Stage 0: a copy, with renamed entry points
 (window_forward, window_backward, FusedLeanWindow, triton_window_update), so it never shares a name or a tuning
-cache with dka/fused.py. Stage 2: window_forward takes per-head windows (window=, [H]): with regular positions each
+cache with polar_transformer/fused.py. Stage 2: window_forward takes per-head windows (window=, [H]): with regular positions each
 program starts at the key block holding its first query's window start, runs the blocks wholly inside every query's
 window unmasked and masks only the window's boundary blocks and the diagonal; without a window it is the copied
 kernel unchanged. The backward pass (window_backward, FusedLeanWindow) is not windowed yet. The text below describes
 the copied kernel.
 
-The one-pass update specified in dka/fused_reference.py.
+The one-pass update specified in polar_transformer/fused_reference.py.
 
 Forward pass. One program per block of BLOCK_M queries of one (batch, head) loops over the key blocks (up to the
 diagonal if causal), computes each pair's logit w = L + log E in registers, and keeps the running maximum m and the
@@ -286,7 +286,7 @@ def window_forward(q, k, v, t, q_sq, k_sq, consts, robust, causal, config=None, 
     config: (BLOCK_M, BLOCK_N, num_warps, num_stages), else tuned per shape on first use. flat=True: Sigma_n = eta^2
     at every lag (flat precision), with eta^2 passed as s_inf (v_inf unused). plain=True (benchmarking
     only): plain softmax attention with scale consts[4] in the same kernel, to separate DKA's cost from the kernel's.
-    window: per-head windows [H] (integers >= 1; pair kept iff lag < window[h], dka/fused_window_reference.py), or
+    window: per-head windows [H] (integers >= 1; pair kept iff lag < window[h], polar_transformer/fused_window_reference.py), or
     None for the full update; a CPU tensor or a sequence (a CUDA tensor costs a device synchronization). regular:
     whether t = 0..N-1 in every row; then the blocks outside every window are skipped, else every block is masked by
     lag (correct, not faster). regular=None checks t on the device, which synchronizes: callers that know their

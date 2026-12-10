@@ -5,8 +5,8 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch.nn.attention import SDPBackend, sdpa_kernel
 
-from dka.flex import biased_attention
-from dka.init import init_spectrally_coupled_rope
+from polar_transformer.flex import biased_attention
+from polar_transformer.init import init_spectrally_coupled_rope
 from ..config import AttentionConfig
 from .pos_encoding import RoPE, SCRoPE, XPos, get_alibi_slopes
 

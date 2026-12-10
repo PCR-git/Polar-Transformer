@@ -1,5 +1,5 @@
 """
-Fused DKA kernel (Triton): the one-pass update specified in dka/fused_reference.py.
+Fused DKA kernel (Triton): the one-pass update specified in polar_transformer/fused_reference.py.
 
 Forward pass. One program per block of BLOCK_M queries of one (batch, head) loops over the key blocks (up to the
 diagonal if causal), computes each pair's logit w = L + log E in registers, and keeps the running maximum m and the

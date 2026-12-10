@@ -11,7 +11,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [REPO, os.path.join(REPO, "evals")]   # the repo's packages and the evaluation scripts
 
 from eval_extrapolation import latest_checkpoint  # noqa: E402
-from dka.training.presets import build_language_model  # noqa: E402
+from polar_transformer.training.presets import build_language_model  # noqa: E402
 
 RUNS = os.environ.get("DKA_RUNS_DIR", os.path.join(REPO, "runs"))
 IMAGES = os.path.join(REPO, "images")

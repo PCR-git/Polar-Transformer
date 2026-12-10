@@ -1,6 +1,6 @@
 """
 Checks of the DKA model itself (Dynamical_Kernel_Attention.tex, Sections 3.1-3.5 and Appendices B, C, F),
-using the literal reference implementation in dka/reference.py.
+using the literal reference implementation in polar_transformer/reference.py.
 
 Two kinds of check:
   * the reference against independent computations (numerical ODE integration, Monte Carlo simulation
@@ -19,7 +19,7 @@ import torch
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 
-from dka.reference import (transition, dle_covariance, stationary_covariance, measurement_model,
+from polar_transformer.reference import (transition, dle_covariance, stationary_covariance, measurement_model,
                            dka_update, simulate_sde)
 
 C128 = torch.complex128

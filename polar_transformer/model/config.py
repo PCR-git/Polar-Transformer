@@ -1,10 +1,10 @@
-"""Typed configuration of the transformer backbones (the RFA, DKA and Polar layers are configured by dka.RFAConfig,
-dka.DKAConfig and dka.PolarConfig)."""
+"""Typed configuration of the transformer backbones (the RFA, DKA and Polar layers are configured by polar_transformer.RFAConfig,
+polar_transformer.DKAConfig and polar_transformer.PolarConfig)."""
 
 from dataclasses import dataclass
 from typing import Literal, Optional, Union
 
-from dka import RFAConfig, DKAConfig, PolarConfig
+from polar_transformer import RFAConfig, DKAConfig, PolarConfig
 
 
 @dataclass(frozen=True)

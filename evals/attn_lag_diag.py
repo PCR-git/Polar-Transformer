@@ -31,7 +31,7 @@ import torch
 
 from eval_extrapolation import test_blocks
 from eval_long import book_spans, load
-from dka.training.lm_data import load_tokenizer, pg19_tokens
+from polar_transformer.training.lm_data import load_tokenizer, pg19_tokens
 
 
 def dka_layers(model):

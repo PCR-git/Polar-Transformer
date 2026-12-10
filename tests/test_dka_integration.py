@@ -19,14 +19,14 @@ import torch.nn as nn
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 
-from dka import MultiheadIsotropicDKA, MultiheadIsotropicRFA, DKAConfig
-from dka.init import init_spectrally_coupled_rope
-from dka.kernels import robust_logits, temper_content
-from dka.model.baselines import MultiHeadAttentionLayer, RoPE, XPos
-from dka.model import (Backbone, BackboneConfig, LanguageModel, RFATransformerNetwork, print_layer_diagnostics,
+from polar_transformer import MultiheadIsotropicDKA, MultiheadIsotropicRFA, DKAConfig
+from polar_transformer.init import init_spectrally_coupled_rope
+from polar_transformer.kernels import robust_logits, temper_content
+from polar_transformer.model.baselines import MultiHeadAttentionLayer, RoPE, XPos
+from polar_transformer.model import (Backbone, BackboneConfig, LanguageModel, RFATransformerNetwork, print_layer_diagnostics,
                        get_model_sde_snapshots)
-from dka.training import single_epoch_lm
-from dka.training.presets import make_args, build_backbone, build_language_model
+from polar_transformer.training import single_epoch_lm
+from polar_transformer.training.presets import make_args, build_backbone, build_language_model
 
 DKA_PRESETS = ("D1", "D2", "D3", "D2.Z", "D3.Z", "D2.S", "D3.S")
 
@@ -359,7 +359,7 @@ def test_grad_accum():
 
 def test_nan_guard():
     """single_epoch_lm stops a diverged run: after NAN_PATIENCE consecutive non-finite losses it raises."""
-    import dka.training.train_utils_lm as tu
+    import polar_transformer.training.train_utils_lm as tu
 
     class NanModel(nn.Module):
         def __init__(self):
@@ -387,7 +387,7 @@ def test_diagnose_and_stop():
     decay's b and the gradient norms) and, at the first non-finite loss, saves the state before the step and the batch,
     from which the step can be replayed."""
     import tempfile
-    import dka.training.train_utils_lm as tu
+    import polar_transformer.training.train_utils_lm as tu
     torch.manual_seed(0)
     args = small("D3.b1.r1e4.lmu")
     lm = build_language_model(args)

@@ -2,9 +2,9 @@
 Pure functions implementing the Polar Transformer head (Polar Transformer.tex, Algorithm 1), vectorized, in the
 common frame: queries, keys and values are rotated once by Phi-_j = e^{-i Omega t_j}, the agreements are one
 product, and the estimate is rotated back by Phi+_i. The spec and the literal reference are in
-dka/polar_reference.py.
+polar_transformer/polar_reference.py.
 
-Layout conventions (as dka/kernels.py):
+Layout conventions (as polar_transformer/kernels.py):
     complex vectors     [B, N, H, D, 2]   (D complex coordinates per head, last dim = real, imaginary)
     per-token scalars   [B, N, H]
     pairwise tensors    [B, Nq, N, H]     (query i, key j, head h)

@@ -47,15 +47,15 @@ import re
 import sys
 import torch
 import torch.nn.functional as F
-import dka.attention as ra
-import dka.dka_attention as da
-from dka.kernels import temper_content
-from dka.attention import MultiheadIsotropicRFA
-import dka.model.baselines.attention as bl
-from dka.dka_attention import MultiheadIsotropicDKA
-from dka.model.baselines import MultiHeadAttentionLayer
-from dka.training.lm_data import load_tokenizer
-from dka.training.presets import build_language_model
+import polar_transformer.attention as ra
+import polar_transformer.dka_attention as da
+from polar_transformer.kernels import temper_content
+from polar_transformer.attention import MultiheadIsotropicRFA
+import polar_transformer.model.baselines.attention as bl
+from polar_transformer.dka_attention import MultiheadIsotropicDKA
+from polar_transformer.model.baselines import MultiHeadAttentionLayer
+from polar_transformer.training.lm_data import load_tokenizer
+from polar_transformer.training.presets import build_language_model
 from eval_extrapolation import test_blocks
 
 WINDOWS = tuple(int(x) for x in os.environ.get("SWEEP_W", "32,64,128,256,512").split(","))

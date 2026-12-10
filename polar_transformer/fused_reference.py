@@ -21,7 +21,7 @@ rescaled by e^{m_old - m_new} when the maximum grows, as in FlashAttention. The 
 
     o1 = acc / l1 = sum_j softmax_j(w) v_j,   lse1 = m + log l1,   lse2 = m + log l2 = logsumexp_j(w + log E),
 
-the two log-sum-exps of the two-pass form (dka/flex.py): lse1 = log sum_j a E and lse2 = log S_i. Since E <= 1, the
+the two log-sum-exps of the two-pass form (polar_transformer/flex.py): lse1 = log sum_j a E and lse2 = log S_i. Since E <= 1, the
 second sum cannot overflow. combine() (null slot, counter-rotation, step) stays outside the kernel.
 
 Backward. With P = softmax_j(w) = e^{w - lse1}, Q = softmax_j(w + log E) = e^{w + log E - lse2}, upstream gradients

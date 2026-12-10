@@ -1,5 +1,5 @@
 """
-Checks of the DKA attention layer (dka/dka_attention.py): against the literal reference (dka/reference.py),
+Checks of the DKA attention layer (polar_transformer/dka_attention.py): against the literal reference (polar_transformer/reference.py),
 against RFA in the flat-prior limit, the limits of Section 3.4 and Appendix E, Proposition 3, and numerics.
 
     python tests/test_dka_layer.py
@@ -15,9 +15,9 @@ import torch.nn.functional as F
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 
-from dka import DKAConfig, MultiheadIsotropicDKA, RFAConfig, MultiheadIsotropicRFA
-from dka.kernels import rotate, rotation_angles
-from dka.reference import dka_update
+from polar_transformer import DKAConfig, MultiheadIsotropicDKA, RFAConfig, MultiheadIsotropicRFA
+from polar_transformer.kernels import rotate, rotation_angles
+from polar_transformer.reference import dka_update
 
 C128, F64 = torch.complex128, torch.float64
 D_MODEL, H, D = 12, 3, 4
@@ -69,7 +69,7 @@ def inputs(B=2, N=6, seed=1, irregular=True):
 # ---------------------------------------------------------------------------------------------------
 
 def test_matches_reference():
-    """dV of the layer equals the literal per-pair update of Eqs. 9-10 (dka.reference.dka_update), per head."""
+    """dV of the layer equals the literal per-pair update of Eqs. 9-10 (polar_transformer.reference.dka_update), per head."""
     for kw in (dict(), dict(inflation=0.3), dict(prior="direct"), dict(prior="window"),
                dict(process_noise="steady_state", inflation=0.6), dict(saturation=1.0), dict(saturation=1.0, inflation=0.3)):
         layer = make_layer(**kw)
@@ -269,7 +269,7 @@ def test_qk_norm():
 def test_mixture_weight():
     """weight="mixture": a_ij Sigma_n = sigmoid(lambda + beta) with lambda the tempered log-likelihood ratio of the
     two Gaussian components (computed here from the densities), and w -> sigmoid(beta) for every key as E -> 0."""
-    from dka.kernels import mixture_logits
+    from polar_transformer.kernels import mixture_logits
     g = torch.Generator().manual_seed(5)
     Q, K = torch.randn(1, 4, H, D, 2, generator=g, dtype=F64), torch.randn(1, 4, H, D, 2, generator=g, dtype=F64)
     lags = torch.arange(4, dtype=F64)[None, :, None, None] - torch.arange(4, dtype=F64)[None, None, :, None]
@@ -333,7 +333,7 @@ def test_polar_residual():
     """residual='polar': E^2 |K|^2 2 (1 - cos); with E = 1 and |Q| = |K| it is ||K - Q||^2, an aligned key matches
     exactly at every lag (the Euclidean residual does not), and the layer runs with finite gradients, with and
     without qk_norm, aggregating each value undivided by E (weight A E^2 on U v_j), so the update is convex."""
-    from dka.kernels import polar_residual_norm_sq, dka_residual_norm_sq
+    from polar_transformer.kernels import polar_residual_norm_sq, dka_residual_norm_sq
     g = torch.Generator().manual_seed(0)
     Q = torch.randn(1, 3, 2, D, 2, generator=g, dtype=F64)
     K = torch.randn(1, 5, 2, D, 2, generator=g, dtype=F64)
@@ -473,7 +473,7 @@ def test_polar_obs_variants():
 def test_dot_residual():
     """residual='dot': the exponential-weight logits differ from the Euclidean ones by the key-only |K|^2 and
     query-only E^2 |Q|^2 terms; the layer needs the exponential weight."""
-    from dka.kernels import dot_residual, dka_residual_norm_sq
+    from polar_transformer.kernels import dot_residual, dka_residual_norm_sq
     torch.manual_seed(0)
     Q, K = torch.randn(1, 4, H, D // 2, 2, dtype=F64), torch.randn(1, 4, H, D // 2, 2, dtype=F64)
     E = torch.rand(1, 4, 4, H, dtype=F64)
@@ -518,7 +518,7 @@ def test_measurement_test_scale():
     """test_scale='measurement': logits -log Sigma_n - tau kappa log(1 + R^2 / (nu eta^2)), checked against the
     formula from the layer's own Q and K; equal to the default when the forcing vanishes (Sigma_n = eta^2); and a
     key's weight a = w / Sigma_n then falls as the forcing grows for every residual, unlike the default."""
-    from dka.kernels import dka_covariance, dka_residual_norm_sq
+    from polar_transformer.kernels import dka_covariance, dka_residual_norm_sq
     x, t = inputs(N=8)
     layer = make_layer(test_scale="measurement", temperature=True)
     with torch.no_grad():
@@ -550,7 +550,7 @@ def test_measurement_test_scale():
 
 
 def test_two_pass_kernel():
-    """kernel='two_pass' (dka/flex.py: two softmax passes with their log-sum-exps) equals the explicit update, outputs
+    """kernel='two_pass' (polar_transformer/flex.py: two softmax passes with their log-sum-exps) equals the explicit update, outputs
     and every gradient, across the configurations the fused kernel is meant to cover."""
     x, t = inputs(N=10)
     cases = [dict(), dict(robust_weight=False), dict(temperature=True), dict(output="estimate"),
@@ -577,7 +577,7 @@ def test_two_pass_kernel():
 
 
 def test_rfa_two_pass_kernel():
-    """RFA with kernel='two_pass' (dka/flex.py: pass 1 with logits L + log E, pass 2 with L) equals the explicit
+    """RFA with kernel='two_pass' (polar_transformer/flex.py: pass 1 with logits L + log E, pass 2 with L) equals the explicit
     update, outputs and every gradient: flat prior and null slot, innovation and estimate, both process-noise forms,
     exponential weight, the dot-product residual, no DLE bias or gate, unrotated values; regular, irregular and
     non-causal. damping 5 puts the fast heads' decay exponent on its clamp within the sequence."""
@@ -647,10 +647,10 @@ def test_rfa_flex_kernel_cpu():
 
 
 def test_blocked_reference():
-    """kernel='blocked' (dka/fused_reference.py: the fused kernel's one-pass forward, tile by tile, and its
+    """kernel='blocked' (polar_transformer/fused_reference.py: the fused kernel's one-pass forward, tile by tile, and its
     hand-written backward) equals the explicit update, outputs and every gradient, with block sizes that do not divide
     the length (partial tiles, diagonal tiles straddling the causal mask)."""
-    import dka.fused_reference as fr
+    import polar_transformer.fused_reference as fr
     x, t = inputs(N=10)
     cases = [dict(), dict(robust_weight=False), dict(temperature=True), dict(output="estimate"),
              dict(rotate_values=False), dict(prior="none"), dict(learn_decay=True),
@@ -686,7 +686,7 @@ def test_blocked_gradcheck():
     """The hand-written backward of BlockedDKA against finite differences, for all three outputs (o1, lse1, lse2)
     and every differentiable input (q, k, v and the five per-head constants), Student-t and exponential weight,
     causal and not, irregular positions."""
-    from dka.fused_reference import BlockedDKA
+    from polar_transformer.fused_reference import BlockedDKA
     g = torch.Generator().manual_seed(3)
     B, H, N, D2, Dv = 1, 2, 7, 4, 3
     q, k, v = (0.5 * torch.randn(B, H, N, n, generator=g, dtype=F64) for n in (D2, D2, Dv))
@@ -706,17 +706,17 @@ def test_blocked_gradcheck():
 
 
 def test_fused_forward_gpu():
-    """The Triton forward (dka/fused.py) against the blocked reference in float32: Student-t and exponential weight,
+    """The Triton forward (polar_transformer/fused.py) against the blocked reference in float32: Student-t and exponential weight,
     causal and not, regular and irregular positions, a length that is not a multiple of the block size. GPU only
     (skipped without one)."""
     try:
         assert torch.cuda.device_count() > 0
         torch.zeros(1, device="cuda")
-        from dka.fused import fused_forward
+        from polar_transformer.fused import fused_forward
     except Exception:
         print("        (skipped: no GPU or Triton)")
         return
-    from dka.fused_reference import blocked_forward
+    from polar_transformer.fused_reference import blocked_forward
     g = torch.Generator().manual_seed(0)
     B, H, N = 2, 3, 150
     consts = [torch.tensor(c, dtype=torch.float32) for c in
@@ -740,11 +740,11 @@ def test_fused_lean_backward_gpu():
     not, irregular positions, a length that is not a multiple of the block size. GPU only (skipped without one)."""
     try:
         assert torch.cuda.device_count() > 0
-        from dka.fused import FusedLean
+        from polar_transformer.fused import FusedLean
     except Exception:
         print("        (skipped: no GPU or Triton)")
         return
-    from dka.fused_reference import BlockedDKA
+    from polar_transformer.fused_reference import BlockedDKA
     g = torch.Generator().manual_seed(0)
     B, H, N = 2, 3, 150
     q0, k0, v0 = (0.4 * torch.randn(B, H, N, 32, generator=g) for _ in range(3))
@@ -769,7 +769,7 @@ def test_triton_layer_gpu():
     the estimate output; head_dim 16 (the kernel needs 2 head_dim >= 16, a power of two). GPU only (skipped without one)."""
     try:
         assert torch.cuda.device_count() > 0
-        import dka.fused  # noqa: F401
+        import polar_transformer.fused  # noqa: F401
     except Exception:
         print("        (skipped: no GPU or Triton)")
         return
@@ -805,7 +805,7 @@ def test_triton_length_temper_gpu():
     in every head, regular and irregular positions, causal and not. GPU only (skipped without one)."""
     try:
         assert torch.cuda.device_count() > 0
-        import dka.fused  # noqa: F401
+        import polar_transformer.fused  # noqa: F401
     except Exception:
         print("        (skipped: no GPU or Triton)")
         return
@@ -840,7 +840,7 @@ def test_rfa_blocked_reference():
     tile by tile, hand-written backward) equals the explicit lean RFA, outputs and every gradient: flat prior and null
     slot, innovation and estimate, unrotated values; regular, irregular and non-causal; block sizes that do not divide
     the length. damping 5 puts the fast heads' decay exponent on its clamp within the sequence."""
-    import dka.fused_reference as fr
+    import polar_transformer.fused_reference as fr
     x, t = inputs(N=10)
     lean = dict(d_model=D_MODEL, n_heads=H, head_dim=D, frequency_init="spectral", damping=5.0, zero_decay_frac=0.0,
                 flat_precision=True, robust_weight=False)
@@ -883,7 +883,7 @@ def test_rfa_blocked_gradcheck():
     """The lean RFA's hand-written backward (BlockedRFALean) against finite differences, for all three outputs
     (o1, lse1, lse0) and q, k, v, mu, kappa, causal and not, irregular positions, with the decay exponent on its clamp
     for some pairs (mu gets no gradient there)."""
-    from dka.fused_reference import BlockedRFALean
+    from polar_transformer.fused_reference import BlockedRFALean
     g = torch.Generator().manual_seed(4)
     B, H_, N, D2, Dv = 1, 2, 7, 4, 3
     q, k, v = (0.5 * torch.randn(B, H_, N, n, generator=g, dtype=F64) for n in (D2, D2, Dv))
@@ -897,15 +897,15 @@ def test_rfa_blocked_gradcheck():
 
 
 def test_rfa_forward_gpu():
-    """The lean RFA's Triton forward (dka/fused.rfa_forward) against the blocked reference in float32: causal and not,
+    """The lean RFA's Triton forward (polar_transformer/fused.rfa_forward) against the blocked reference in float32: causal and not,
     irregular positions, the decay clamp active, a length that is not a multiple of the block size. GPU only."""
     try:
         assert torch.cuda.device_count() > 0
-        from dka.fused import rfa_forward
+        from polar_transformer.fused import rfa_forward
     except Exception:
         print("        (skipped: no GPU or Triton)")
         return
-    from dka.fused_reference import rfa_blocked_forward
+    from polar_transformer.fused_reference import rfa_blocked_forward
     g = torch.Generator().manual_seed(0)
     B, H_, N = 2, 3, 150
     q, k, v = (0.4 * torch.randn(B, H_, N, 32, generator=g) for _ in range(3))
@@ -927,11 +927,11 @@ def test_rfa_lean_backward_gpu():
     active. GPU only (skipped without one)."""
     try:
         assert torch.cuda.device_count() > 0
-        from dka.fused import FusedRFALean
+        from polar_transformer.fused import FusedRFALean
     except Exception:
         print("        (skipped: no GPU or Triton)")
         return
-    from dka.fused_reference import BlockedRFALean
+    from polar_transformer.fused_reference import BlockedRFALean
     g = torch.Generator().manual_seed(0)
     B, H_, N = 2, 3, 150
     q0, k0, v0 = (0.4 * torch.randn(B, H_, N, 32, generator=g) for _ in range(3))
@@ -956,7 +956,7 @@ def test_rfa_triton_layer_gpu():
     GPU only (skipped without one)."""
     try:
         assert torch.cuda.device_count() > 0
-        import dka.fused  # noqa: F401
+        import polar_transformer.fused  # noqa: F401
     except Exception:
         print("        (skipped: no GPU or Triton)")
         return
@@ -1148,7 +1148,7 @@ def test_split_test_scale():
     """test_scale='split': the test's own forcing starts equal to the influence's, so the layer starts as DKA; with
     no test forcing it is test_scale='measurement'; in general the logits are -log Sigma_n - tau kappa
     log(1 + R^2 / (nu Sigma_test)), Sigma_test = v_inf,test (1 - E^2) + eta^2 (checked from the layer's Q and K)."""
-    from dka.kernels import dka_covariance, dka_residual_norm_sq
+    from polar_transformer.kernels import dka_covariance, dka_residual_norm_sq
     x, t = inputs(N=8)
     ref, split, meas = make_layer(), make_layer(test_scale="split"), make_layer(test_scale="measurement")
     with torch.no_grad():                       # make_layer randomizes sigma_raw after the test forcing copied it
@@ -1201,7 +1201,7 @@ def test_key_evidence():
 
 def test_key_evidence_model():
     """The model passes each layer's share to the next; with alpha = 0 its logits equal DKA's with the same weights."""
-    from dka.training.presets import make_args, build_language_model
+    from polar_transformer.training.presets import make_args, build_language_model
     torch.manual_seed(0)
     small = dict(device="cpu", batch_size=1, num_blocks=2, seq_len=16)
     base = build_language_model(make_args("D3.b1.r1e4", **small)).double()
@@ -1221,8 +1221,8 @@ def test_b1_equivalence():
     coordinate with frequency -theta_k is rotated by e^{+i theta_k t}, as RoPE's pair (2k, 2k+1); B1's weights are
     copied there, the +theta_k coordinates get zero weights, and W_q is scaled by nu eta^2 / (2 sqrt d) so that the
     content logit 2 <Q~, K~> / (nu eta^2) equals RoPE's q.k / sqrt(d)."""
-    from dka.model.baselines.attention import MultiHeadAttentionLayer
-    from dka.model.config import AttentionConfig
+    from polar_transformer.model.baselines.attention import MultiHeadAttentionLayer
+    from polar_transformer.model.config import AttentionConfig
     torch.manual_seed(0)
     rope = MultiHeadAttentionLayer(AttentionConfig(d_model=D_MODEL, n_heads=H, width=H * D, rope="rope")).double()
     dka = make_layer(mu=(0.0, 0.0, 0.0), zero_decay=True, flat_precision=True, residual="dot_noE", robust_weight=False,
@@ -1416,8 +1416,8 @@ def test_float32():
 def test_baseline_innovation_and_null():
     """Baselines: output='innovation' returns W_o (sum_j w_j V_j - V_i); learned_null adds a null slot holding V_i,
     so the output is W_o sum_j w_j (V_j - V_i) with the weights a softmax over the keys and the logit b_h."""
-    from dka.model.baselines.attention import MultiHeadAttentionLayer
-    from dka.model.config import AttentionConfig
+    from polar_transformer.model.baselines.attention import MultiHeadAttentionLayer
+    from polar_transformer.model.config import AttentionConfig
     torch.manual_seed(0)
     x = torch.randn(2, 9, 16, dtype=F64)
     est = MultiHeadAttentionLayer(AttentionConfig(d_model=16, n_heads=2, width=16)).double()
@@ -1452,8 +1452,8 @@ def test_fused_baselines_cpu():
     and the learned null, causal and not. Gradients are compared where the CPU has a backward (no FlexAttention)."""
     import warnings
     import torch.nn.attention.flex_attention as fa
-    from dka.model.baselines.attention import MultiHeadAttentionLayer
-    from dka.model.config import AttentionConfig
+    from polar_transformer.model.baselines.attention import MultiHeadAttentionLayer
+    from polar_transformer.model.config import AttentionConfig
     debug = fa._FLEX_ATTENTION_DISABLE_COMPILE_DEBUG
     fa._FLEX_ATTENTION_DISABLE_COMPILE_DEBUG = True
     cases = (dict(), dict(yarn_original_length=8), dict(rope=None, alibi=True), dict(rope="sc_rope", bias_damping=1.0),

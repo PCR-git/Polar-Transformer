@@ -277,7 +277,7 @@ class MultiheadIsotropicDKA(nn.Module):
 
     def _frame(self, p, Z_q, Z_k, Z_v, t):
         """Project and rotate into the stationary frame (Phi^-): (cos, sin, Q, K, V, V_rot), shared by forward and
-        the decoding step (dka/decode.py). t: [B|1, N] positions in p's dtype."""
+        the decoding step (polar_transformer/decode.py). t: [B|1, N] positions in p's dtype."""
         c = self.config
         cos, sin = rotation_angles(p["omega"], t)
         Q = rotate(self._project_in(self.W_q, Z_q), cos, -sin)
@@ -292,7 +292,7 @@ class MultiheadIsotropicDKA(nn.Module):
 
     def _windows(self, p, N):
         """kernel="triton_window": per-head windows (a tuple of H ints), ceil(window_horizons / mu_h) capped at
-        window_cap (dka/fused_window_reference.py, horizon_windows). With a fixed decay (a buffer) they are
+        window_cap (polar_transformer/fused_window_reference.py, horizon_windows). With a fixed decay (a buffer) they are
         computed once per length; a learned decay is read back every call (a device synchronization)."""
         from .fused_window_reference import horizon_windows
         c = self.config
@@ -356,7 +356,7 @@ class MultiheadIsotropicDKA(nn.Module):
             c_i = 1e-3 + F.softplus(self.prior_proj(Z_q).to(p["eta_sq"].dtype))
             null_q = torch.log(c_i) - torch.log(p["eta_sq"])
 
-        if c.kernel != "explicit":          # two softmax passes (dka/flex.py); no per-pair diagnostics
+        if c.kernel != "explicit":          # two softmax passes (polar_transformer/flex.py); no per-pair diagnostics
             if return_metadata:
                 raise ValueError("return_metadata needs kernel='explicit'")
             tau = self._tau(p, t, 0, N)                             # [H], or [B|1, N, H] with length tempering

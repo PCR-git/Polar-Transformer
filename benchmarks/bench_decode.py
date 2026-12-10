@@ -2,7 +2,7 @@
 Windowed DKA kernel, stage 6: decoding speed and cache size.
 
   (a) one layer's attention step (one query per head against the cache), batch --batch, 12 heads of width 128, bf16, at
-      context n = 4k .. 32k: DKA with windows of k horizons capped at 512 (dka/decode.py, packed ring buffers), DKA
+      context n = 4k .. 32k: DKA with windows of k horizons capped at 512 (polar_transformer/decode.py, packed ring buffers), DKA
       with the full cache (the same kernel, rings of n + 1), and softmax attention through SDPA against a 512-key
       window and against the full cache. Median microseconds over 200 calls; keys held per layer.
   (b) whole-model tokens per second of a trained lean checkpoint (--run): prefill --prompt tokens, then decode --gen
@@ -23,8 +23,8 @@ import torch
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [REPO, os.path.join(REPO, "evals")]
 
-from dka.decode import Decoder, LayerCache, decode_attention       # noqa: E402
-from dka.fused_window_reference import horizon_windows              # noqa: E402
+from polar_transformer.decode import Decoder, LayerCache, decode_attention       # noqa: E402
+from polar_transformer.fused_window_reference import horizon_windows              # noqa: E402
 
 H, D2 = 12, 128
 
@@ -70,8 +70,8 @@ def attention_step(lengths, ks, cap, B=1):
 
 def model_tokens_per_second(run, prompt, gen, k, cap, bf16):
     from eval_extrapolation import latest_checkpoint, test_blocks
-    from dka.training.lm_data import load_tokenizer
-    from dka.training.presets import build_language_model
+    from polar_transformer.training.lm_data import load_tokenizer
+    from polar_transformer.training.presets import build_language_model
     ckpt = torch.load(latest_checkpoint(run), map_location="cpu", weights_only=False)
     ids = test_blocks("wikitext103", load_tokenizer(), prompt, "datasets", 4)[0][None].cuda()
     print(f"\n(b) {os.path.basename(run)}: prompt {prompt} tokens, {gen} tokens decoded greedily, "

@@ -8,13 +8,13 @@ Train a language model (RFA or baseline) on WikiText-103, BabyLM-2025 or PG-19.
     python train_lm.py --dataset wikitext103 --preset M2 --set damping=0.5     # override any args field
     python train_lm.py --dataset wikitext103 --preset M3 --resume runs/wikitext103/.../resume.pt
 
-Presets are defined in dka/training/presets.py. Each run writes to <out-dir>/<dataset>/<name>__<date>/
+Presets are defined in polar_transformer/training/presets.py. Each run writes to <out-dir>/<dataset>/<name>__<date>/
 (<name> defaults to <backbone>__<preset>):
     lm_epoch_N.pt   model weights after epoch N (the two most recent epochs; ~77 MB each)
     resume.pt       weights + optimizer/scheduler state of the latest epoch (deleted when the run finishes)
     metrics.txt     per-epoch train/validation loss, validation perplexity, time; test perplexity at the end
     polar_diag.txt  Polar Transformer models: per-head scalars, evidence and step shares by position, residual RMS by
-                    depth, on validation sequences after every epoch (dka/polar_diagnostics.py)
+                    depth, on validation sequences after every epoch (polar_transformer/polar_diagnostics.py)
     training_progress_epoch_N.png
 The default <out-dir> is $DKA_RUNS_DIR if set (e.g. a folder outside a synced source tree), else ./runs.
 """
@@ -31,13 +31,13 @@ import matplotlib
 matplotlib.use("Agg")
 import torch
 
-from dka import MultiheadPolarAttention
-from dka.polar_diagnostics import polar_diagnostics, format_polar_diagnostics
-from dka.training import single_epoch_lm, evaluate_lm
-from dka.training.train_utils_lm import _autocast
-from dka.training.lm_data import DATASETS, load_tokenizer, load_lm_datasets, make_dataloaders, make_pg19_dataloaders
-from dka.training.presets import PRESETS, make_args, build_language_model
-from dka.utils import count_parameters, seed_everything
+from polar_transformer import MultiheadPolarAttention
+from polar_transformer.polar_diagnostics import polar_diagnostics, format_polar_diagnostics
+from polar_transformer.training import single_epoch_lm, evaluate_lm
+from polar_transformer.training.train_utils_lm import _autocast
+from polar_transformer.training.lm_data import DATASETS, load_tokenizer, load_lm_datasets, make_dataloaders, make_pg19_dataloaders
+from polar_transformer.training.presets import PRESETS, make_args, build_language_model
+from polar_transformer.utils import count_parameters, seed_everything
 from visualization import plot_training_progress_lm
 
 
@@ -146,8 +146,8 @@ def main():
     model = build_language_model(args, embed_init_std=embed_init_std).to(device)
     print(f"{cli.preset}: {type(model.backbone).__name__}, {count_parameters(model):,} parameters")
     if cli.kernel not in (None, "explicit"):
-        from dka import MultiheadIsotropicDKA, MultiheadIsotropicRFA
-        from dka.model.baselines import MultiHeadAttentionLayer
+        from polar_transformer import MultiheadIsotropicDKA, MultiheadIsotropicRFA
+        from polar_transformer.model.baselines import MultiHeadAttentionLayer
         kinds = (MultiheadIsotropicDKA, MultiheadIsotropicRFA, MultiHeadAttentionLayer)
         if not any(isinstance(m, kinds) for m in model.modules()):
             raise ValueError("--kernel applies to DKA, RFA and the baselines only")

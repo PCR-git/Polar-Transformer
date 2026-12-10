@@ -22,11 +22,11 @@ import sys
 import torch
 import torch.nn.functional as F
 import eval_eviction as ev
-from dka.attention import MultiheadIsotropicRFA
-from dka.dka_attention import MultiheadIsotropicDKA
-from dka.model.baselines import MultiHeadAttentionLayer
-from dka.training.lm_data import load_tokenizer
-from dka.training.presets import build_language_model
+from polar_transformer.attention import MultiheadIsotropicRFA
+from polar_transformer.dka_attention import MultiheadIsotropicDKA
+from polar_transformer.model.baselines import MultiHeadAttentionLayer
+from polar_transformer.training.lm_data import load_tokenizer
+from polar_transformer.training.presets import build_language_model
 from eval_extrapolation import test_blocks
 
 DISTANCES = (64, 128, 256, 384, 512, 768, 1024, 1536, 2048, 3072, 3968)

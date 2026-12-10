@@ -9,7 +9,7 @@ slot s holds the position whose lag is (n - s) mod W_h. The heads' buffers are p
 use. Positions are regular (0, 1, 2, ...).
 
   decode_attention   one query per (batch, head) against the cache: (o1, lse1, lse2) as the Triton forward kernel
-                     returns them for the last row (dka/fused_window.py); one program per head for rings of up to
+                     returns them for the last row (polar_transformer/fused_window.py); one program per head for rings of up to
                      1024 slots in use (one launch), else split over programs and reduced by log-sum-exp
   LayerCache         a layer's packed ring buffers (rotated keys and values)
   layer_step         one token through one MultiheadIsotropicDKA layer (the same projections as its forward, through

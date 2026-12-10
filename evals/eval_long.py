@@ -27,8 +27,8 @@ import numpy as np
 import torch
 
 from eval_extrapolation import latest_checkpoint
-from dka.training.lm_data import load_tokenizer, pg19_tokens
-from dka.training.presets import build_language_model
+from polar_transformer.training.lm_data import load_tokenizer, pg19_tokens
+from polar_transformer.training.presets import build_language_model
 
 
 def book_spans(tokens, eos, span, max_spans=None):

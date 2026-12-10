@@ -41,7 +41,7 @@ def main():
     from common import REPO, latest_run, load_model
     from eval_extrapolation import test_blocks
     from eval_retrieval import build_trials
-    from dka.training.lm_data import load_tokenizer
+    from polar_transformer.training.lm_data import load_tokenizer
 
     name = sys.argv[1] if len(sys.argv) > 1 else "D3.b1.r1e4"
     model, _ = load_model(latest_run(name), torch.device("cpu"))

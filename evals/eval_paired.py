@@ -45,8 +45,8 @@ def main():
     out_path, runs = argv[0], [a.split("=", 1) for a in argv[1:]]
     bins = BINS + (((512, L),) if L > 512 else ())
     from eval_extrapolation import latest_checkpoint, test_blocks
-    from dka.training.lm_data import load_tokenizer
-    from dka.training.presets import build_language_model
+    from polar_transformer.training.lm_data import load_tokenizer
+    from polar_transformer.training.presets import build_language_model
     dev = torch.device("cpu" if cpu or not torch.cuda.is_available() else "cuda")
     blocks = test_blocks(opt["--dataset"], load_tokenizer(), L, "datasets", 4)
     if opt["--blocks"] is not None:

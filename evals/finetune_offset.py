@@ -26,8 +26,8 @@ import sys
 import time
 import torch
 import eval_eviction as ev
-from dka.training.presets import build_language_model, make_args
-from dka.utils import seed_everything
+from polar_transformer.training.presets import build_language_model, make_args
+from polar_transformer.utils import seed_everything
 
 SEQ_LEN, N_SYMBOLS = 512, 512
 OFFSETS = (10, 20, 30, 50, 75, 100, 150, 200, 250, 300, 350, 400, 450, 500)

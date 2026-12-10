@@ -1,5 +1,5 @@
 """
-Checks of the vectorized DKA kernels in dka/kernels.py against the literal reference (dka/reference.py),
+Checks of the vectorized DKA kernels in polar_transformer/kernels.py against the literal reference (polar_transformer/reference.py),
 their limits, and their numerical behavior in float32.
 
     python tests/test_dka_kernels.py
@@ -14,9 +14,9 @@ import torch
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 
-from dka.kernels import (rotate, rotation_angles, forcing_variance, inflation_terms, dka_covariance,
+from polar_transformer.kernels import (rotate, rotation_angles, forcing_variance, inflation_terms, dka_covariance,
                          dka_residual_norm_sq, calibrated_evidence)
-from dka.reference import measurement_model, dle_covariance
+from polar_transformer.reference import measurement_model, dle_covariance
 
 C128, F64 = torch.complex128, torch.float64
 

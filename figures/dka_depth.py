@@ -22,7 +22,7 @@ from matplotlib.colors import LinearSegmentedColormap
 
 from common import IMAGES, latest_run, load_checkpoint, load_model
 from eval_extrapolation import test_blocks
-from dka.training.lm_data import load_tokenizer
+from polar_transformer.training.lm_data import load_tokenizer
 
 RAMP = LinearSegmentedColormap.from_list("head", ["#8b1a1a", "#e34948", "#9b4f9e", "#2a78d6", "#5598e7"])
 ROPE_RUN = "C:/rfa_runs/wikitext103/B1__2026-10-18"

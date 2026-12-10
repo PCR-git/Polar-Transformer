@@ -1,6 +1,6 @@
 """
-Checks of the per-head windowed DKA kernel (dka/fused_window.py) and its reference and window policy
-(dka/fused_window_reference.py). GPU tests are skipped without a GPU.
+Checks of the per-head windowed DKA kernel (polar_transformer/fused_window.py) and its reference and window policy
+(polar_transformer/fused_window_reference.py). GPU tests are skipped without a GPU.
 
     python tests/test_dka_window.py
 """
@@ -13,9 +13,9 @@ import torch
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [REPO, os.path.join(REPO, "evals")]
 
-from dka import DKAConfig, MultiheadIsotropicDKA
-from dka.fused_reference import blocked_forward
-from dka.fused_window_reference import horizon_windows, window_reference, window_sizes
+from polar_transformer import DKAConfig, MultiheadIsotropicDKA
+from polar_transformer.fused_reference import blocked_forward
+from polar_transformer.fused_window_reference import horizon_windows, window_reference, window_sizes
 
 F64 = torch.float64
 
@@ -44,7 +44,7 @@ def lean_inputs(B=2, H=3, N=150, D2=32, seed=0, irregular=False):
 
 
 def lean_consts(mu, kappa):
-    """dka/fused_reference.py's constants for the lean update (Sigma_n = 1, exponential weight, coef = 1), shaped
+    """polar_transformer/fused_reference.py's constants for the lean update (Sigma_n = 1, exponential weight, coef = 1), shaped
     [1, H, 1, 1] as blocked_forward expects them."""
     H = mu.shape[0]
     consts = mu, torch.zeros(H, dtype=F64), torch.ones(H, dtype=F64), kappa, torch.ones(H, dtype=F64)
@@ -57,7 +57,7 @@ def lean_consts(mu, kappa):
 
 def test_reference_full_window():
     """With every window at least the largest lag, the windowed reference equals the full lean update of
-    dka/fused_reference.py (blocked_forward), causal and not, regular and irregular positions."""
+    polar_transformer/fused_reference.py (blocked_forward), causal and not, regular and irregular positions."""
     for irregular in (False, True):
         q, k, v, t, mu, kappa = lean_inputs(irregular=irregular)
         W = torch.full((3,), 10 ** 6, dtype=torch.long)
@@ -131,18 +131,18 @@ def test_horizon_windows():
     assert horizon_windows(mu, 0.1, 4096).min().item() == 1
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Stage 0: the copy equals dka/fused.py (GPU)
+# Stage 0: the copy equals polar_transformer/fused.py (GPU)
 # ---------------------------------------------------------------------------------------------------------------------
 
 def test_copy_equals_fused_gpu():
-    """FusedLeanWindow (dka/fused_window.py, stage 0) equals FusedLean (dka/fused.py): outputs and the gradients of
+    """FusedLeanWindow (polar_transformer/fused_window.py, stage 0) equals FusedLean (polar_transformer/fused.py): outputs and the gradients of
     q, k, v, mu and kappa through o1, lse1 and lse2, float32 and bf16, causal and not, irregular positions, a length
     that is not a multiple of the block size. Both are also checked against the full reference."""
     if not gpu_available():
         print("        (skipped: no GPU or Triton)")
         return
-    from dka.fused import FusedLean
-    from dka.fused_window import FusedLeanWindow
+    from polar_transformer.fused import FusedLean
+    from polar_transformer.fused_window import FusedLeanWindow
     q, k, v, t, mu, kappa = lean_inputs(N=150, irregular=True)
     g = torch.Generator().manual_seed(1)
     wts = [torch.randn(2, 3, 150, 32, generator=g), torch.randn(2, 3, 150, generator=g), torch.randn(2, 3, 150, generator=g)]
@@ -180,7 +180,7 @@ def test_forward_windows_gpu():
     if not gpu_available():
         print("        (skipped: no GPU or Triton)")
         return
-    from dka.fused_window import window_forward
+    from polar_transformer.fused_window import window_forward
     N = 500
     q, k, v, t, mu, kappa = lean_inputs(N=N)
     H = mu.shape[0]
@@ -218,7 +218,7 @@ def test_backward_windows_gpu():
     if not gpu_available():
         print("        (skipped: no GPU or Triton)")
         return
-    from dka.fused_window import FusedLeanWindow, window_backward, window_forward
+    from polar_transformer.fused_window import FusedLeanWindow, window_backward, window_forward
     N = 500
     q, k, v, t, mu, kappa = lean_inputs(N=N)
     H = mu.shape[0]
@@ -284,7 +284,7 @@ def test_window_layer_gpu():
         print("        (skipped: no GPU or Triton)")
         return
     import math
-    import dka.fused_window as fw
+    import polar_transformer.fused_window as fw
     lean = dict(d_model=48, n_heads=3, head_dim=16, flat_precision=True, robust_weight=False, temperature=True)
     N = 300
     g = torch.Generator().manual_seed(3)
@@ -349,7 +349,7 @@ def test_window_layer_gpu():
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Stage 6: decoding (dka/decode.py)
+# Stage 6: decoding (polar_transformer/decode.py)
 # ---------------------------------------------------------------------------------------------------------------------
 
 def test_decode_attention_gpu():
@@ -360,7 +360,7 @@ def test_decode_attention_gpu():
     if not gpu_available():
         print("        (skipped: no GPU or Triton)")
         return
-    from dka.decode import LayerCache, decode_attention, decode_reference
+    from polar_transformer.decode import LayerCache, decode_attention, decode_reference
     B, H, D2 = 2, 4, 32
     windows = [1, 37, 130, 10 ** 6]
     mu = torch.tensor([0.5, 0.1, 0.02, 0.003], dtype=F64)
@@ -388,8 +388,8 @@ def test_decoder_matches_forward_gpu():
     if not gpu_available():
         print("        (skipped: no GPU or Triton)")
         return
-    from dka.decode import Decoder
-    from dka.training.presets import make_args, build_language_model
+    from polar_transformer.decode import Decoder
+    from polar_transformer.training.presets import make_args, build_language_model
     N, P = 200, 50
     ids = torch.randint(0, 100, (2, N), generator=torch.Generator().manual_seed(5)).cuda()
     for cap in (48, None):

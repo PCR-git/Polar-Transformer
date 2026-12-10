@@ -24,9 +24,9 @@ import numpy as np
 import torch
 
 from common import IMAGES, REPO, latest_run, load_checkpoint, load_model   # puts the repo on sys.path
-import dka.dka_attention as da
+import polar_transformer.dka_attention as da
 from eval_extrapolation import test_blocks
-from dka.training.lm_data import load_tokenizer
+from polar_transformer.training.lm_data import load_tokenizer
 
 LOG_EVERY = 100
 N_BLOCKS, N = 8, 512

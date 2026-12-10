@@ -7,9 +7,9 @@ import matplotlib.cm as cm
 plt.rcParams['figure.figsize'] = [10, 10]
 plt.rc('font', size=20)
 
-from dka.utils import complex_matmul
+from polar_transformer.utils import complex_matmul
 
-from dka.model import MultiheadIsotropicRFA
+from polar_transformer.model import MultiheadIsotropicRFA
 
 ##########################################################################################
 ##########################################################################################

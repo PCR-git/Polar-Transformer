@@ -1,4 +1,4 @@
-from dka import RFAConfig, MultiheadIsotropicRFA, convert_legacy_state_dict, load_legacy_state_dict
+from polar_transformer import RFAConfig, MultiheadIsotropicRFA, convert_legacy_state_dict, load_legacy_state_dict
 from .config import AttentionConfig, BackboneConfig
 from .baselines import MultiHeadAttentionLayer
 from .blocks import Block, build_attention

@@ -14,9 +14,9 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 
 from tests.configs import make_args, M2
-from dka.model import (RFATransformerNetwork, TransformerNetwork, LanguageModel, RFA_Block,
+from polar_transformer.model import (RFATransformerNetwork, TransformerNetwork, LanguageModel, RFA_Block,
                    print_layer_diagnostics, get_model_sde_snapshots)
-from dka import RFAConfig, MultiheadIsotropicRFA
+from polar_transformer import RFAConfig, MultiheadIsotropicRFA
 
 
 def rfa_net(overrides=None, d=32, heads=4, blocks=2):
@@ -58,9 +58,9 @@ def test_no_value_rotation_ablation():
 def test_m28_is_rotary_attention():
     """Preset M2.8 (M2.6 without value rotation) equals plain rotary dot-product attention."""
     import math
-    from dka.training.presets import make_args as preset_args
-    from dka.model import build_rfa_layer
-    from dka.kernels import rotate, rotation_angles
+    from polar_transformer.training.presets import make_args as preset_args
+    from polar_transformer.model import build_rfa_layer
+    from polar_transformer.kernels import rotate, rotation_angles
     for spectral in (True, False):
         torch.manual_seed(0)
         args = preset_args("M2.8", d_e=32, d_k_total=32, d_v_total=32, n_heads=4, use_SC_RoPE=spectral)
@@ -95,9 +95,9 @@ def test_m28_is_rotary_attention():
 def test_m27_is_rotary_attention_plus_log_bias():
     """Preset M2.7 equals SC rotary dot-product attention plus the additive bias -log Sigma(dt)."""
     import math
-    from dka.training.presets import make_args as preset_args
-    from dka.model import build_rfa_layer
-    from dka.kernels import rotate, rotation_angles
+    from polar_transformer.training.presets import make_args as preset_args
+    from polar_transformer.model import build_rfa_layer
+    from polar_transformer.kernels import rotate, rotation_angles
     torch.manual_seed(0)
     args = preset_args("M2.7", d_e=32, d_k_total=32, d_v_total=32, n_heads=4)
     layer = build_rfa_layer(args, n_heads=4, input_dim=32, query_key_dim_total=32, value_dim_total=32).double()
@@ -131,7 +131,7 @@ def test_m27_is_rotary_attention_plus_log_bias():
 
 def test_rope_is_relative_rotation():
     """RoPE/SC-RoPE preserve norms, and q.k scores depend only on the position offset."""
-    from dka.model import RoPE, SCRoPE
+    from polar_transformer.model import RoPE, SCRoPE
     torch.manual_seed(0)
     H, D, L = 4, 8, 64
     q, k = torch.randn(1, 1, H, D, dtype=torch.float64), torch.randn(1, 1, H, D, dtype=torch.float64)
@@ -211,14 +211,14 @@ def test_metadata_toggle_and_diagnostics():
 
 
 def _small_preset(name):
-    from dka.training.presets import make_args as preset_args
+    from polar_transformer.training.presets import make_args as preset_args
     return preset_args(name, d_e=32, d_k_total=32, d_v_total=32, n_heads=4, num_blocks=2)
 
 
 def test_typed_backbone_matches_notebook_classes():
     """The presets' typed Backbone has the same parameters, init and outputs as the notebook constructors."""
     import torch.nn as nn
-    from dka.training.presets import build_backbone
+    from polar_transformer.training.presets import build_backbone
     for preset in ("M2", "M3", "B1", "B2", "B4"):
         args = _small_preset(preset)
         torch.manual_seed(0)
@@ -239,7 +239,7 @@ def test_typed_backbone_matches_notebook_classes():
 
 
 def test_backbone_metadata_per_block():
-    from dka.training.presets import build_backbone
+    from polar_transformer.training.presets import build_backbone
     net = build_backbone(_small_preset("M2")).eval()
     _, infos = net(torch.randn(1, 10, 32), return_metadata=True)
     assert [info["attn_mat"].shape for info in infos] == [(1, 10, 10, 4)] * 2
@@ -255,7 +255,7 @@ def test_rfa_block():
 
 def test_load_legacy_checkpoint():
     """A pre-refactor state_dict (from the golden file) loads via load_legacy_state_dict; t_shift ones are refused."""
-    from dka import load_legacy_state_dict
+    from polar_transformer import load_legacy_state_dict
     golden = torch.load(os.path.join(REPO, "tests", "golden", "golden.pt"), weights_only=False)
     net = rfa_net().double()
     load_legacy_state_dict(net, golden["M2"]["state"])
@@ -281,7 +281,7 @@ def test_compiled_matches_eager():
         print("  (no GPU, skipped)")
         return
     import copy
-    from dka.training.presets import build_backbone
+    from polar_transformer.training.presets import build_backbone
     for make_net in (rfa_net, lambda: build_backbone(_small_preset("M2"))):  # notebook class, typed preset backbone
         torch.manual_seed(0)
         eager = LanguageModel(make_net(), vocab_size=100, embed_dim=32).cuda()
@@ -315,7 +315,7 @@ def test_gpu_paper_size():
 def test_query_chunk_models():
     """query_chunk (RFA flat and null-slot priors, DKA, baselines with RoPE, ALiBi, coupled bias, softmax plus one)
     gives the same logits as the full computation."""
-    from dka.training.presets import make_args as preset_args, build_language_model
+    from polar_transformer.training.presets import make_args as preset_args, build_language_model
     x = torch.randint(0, 1000, (2, 37))
     for preset in ("M3.b1.r1e4", "M3.b1.r1e4.null", "D3.b1.r1e4", "B1", "B2", "B10", "B3"):
         torch.manual_seed(0)

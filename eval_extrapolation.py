@@ -21,8 +21,8 @@ import time
 
 import torch
 
-from dka.training.lm_data import load_tokenizer, pg19_blocks, _raw_datasets, _tokenize, _group_texts
-from dka.training.presets import build_language_model
+from polar_transformer.training.lm_data import load_tokenizer, pg19_blocks, _raw_datasets, _tokenize, _group_texts
+from polar_transformer.training.presets import build_language_model
 
 
 def test_blocks(dataset, tokenizer, block_size, root, num_proc, split="test"):

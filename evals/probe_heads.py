@@ -16,10 +16,10 @@ import math
 import sys
 import torch
 import eval_eviction as ev
-from dka.dka_attention import MultiheadIsotropicDKA
-from dka.model.baselines import MultiHeadAttentionLayer
-from dka.training.lm_data import load_tokenizer
-from dka.training.presets import build_language_model
+from polar_transformer.dka_attention import MultiheadIsotropicDKA
+from polar_transformer.model.baselines import MultiHeadAttentionLayer
+from polar_transformer.training.lm_data import load_tokenizer
+from polar_transformer.training.presets import build_language_model
 from eval_extrapolation import test_blocks
 
 

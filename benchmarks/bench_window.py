@@ -2,8 +2,8 @@
 Windowed DKA kernel, stage 4: time and memory of one attention core (no projections), bf16, causal, one sequence of
 12 heads of width 128 (the 124M / 153M PG-19 shapes), at 4k to 32k tokens, forward and forward + backward:
 
-  dka full      the lean Triton kernel, full context (dka/fused.py)
-  dka win k     the windowed kernel (dka/fused_window.py), k horizons per head capped at 512 keys (horizon_windows)
+  dka full      the lean Triton kernel, full context (polar_transformer/fused.py)
+  dka win k     the windowed kernel (polar_transformer/fused_window.py), k horizons per head capped at 512 keys (horizon_windows)
   rope full     softmax attention through SDPA (flash / cuDNN), full context
   swa 512       softmax attention with a 512-key sliding window (compiled FlexAttention with a block mask)
   flex full     the same FlexAttention, full causal context (the per-pair cost of a fused softmax kernel; SDPA on
@@ -25,9 +25,9 @@ import torch
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 
-from dka.fused import _lean_call                                    # noqa: E402
-from dka.fused_window import _window_call                           # noqa: E402
-from dka.fused_window_reference import horizon_windows              # noqa: E402
+from polar_transformer.fused import _lean_call                                    # noqa: E402
+from polar_transformer.fused_window import _window_call                           # noqa: E402
+from polar_transformer.fused_window_reference import horizon_windows              # noqa: E402
 
 H, D2 = 12, 128
 

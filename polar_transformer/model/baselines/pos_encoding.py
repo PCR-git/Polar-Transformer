@@ -3,8 +3,8 @@ import math
 import torch
 import torch.nn as nn
 
-from dka.init import init_spectrally_coupled_rope
-from dka.kernels import rotate
+from polar_transformer.init import init_spectrally_coupled_rope
+from polar_transformer.kernels import rotate
 
 ##########################################################################################
 ##########################################################################################

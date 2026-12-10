@@ -1,6 +1,6 @@
 """
 Windowed DKA kernel, stage 5: a trained lean DKA (flat precision, exponential weight) run through the per-head
-windowed Triton kernel (kernel="triton_window", dka/fused_window.py) against the full Triton kernel, on the test
+windowed Triton kernel (kernel="triton_window", polar_transformer/fused_window.py) against the full Triton kernel, on the test
 blocks of evals/eval_eviction.py (WikiText-103, the first --blocks blocks of --length tokens): perplexity on
 positions L/2..L and on every position, kept keys per query, and time per block (the whole model's forward pass,
 median over the blocks after one warm-up).
@@ -22,9 +22,9 @@ import torch
 import torch.nn.functional as F
 
 from eval_extrapolation import latest_checkpoint, test_blocks
-from dka.dka_attention import MultiheadIsotropicDKA
-from dka.training.lm_data import load_tokenizer
-from dka.training.presets import build_language_model
+from polar_transformer.dka_attention import MultiheadIsotropicDKA
+from polar_transformer.training.lm_data import load_tokenizer
+from polar_transformer.training.presets import build_language_model
 
 
 def load(run_dir, device, kernel, k=None, cap=None):
