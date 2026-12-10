@@ -191,6 +191,7 @@ follows the same discipline:
 | 2. Kernels | `polar_transformer/polar_kernels.py`: vectorized, in the common frame | `tests/test_polar_kernels.py`: each kernel and the assembled head against the reference; the $\eta = 0$ limit against PyTorch's SDPA; numerics in float32 and bf16 |
 | 3. Layer | `polar_transformer/polar_attention.py` | `tests/test_polar_layer.py`: against the reference (irregular times, randomized scalars, every option); with the three changes off it equals the QK-norm baseline exactly, and with $c_r = c_t$, $\eta = 0$ the null-slot baseline; XSA limit, invariance to shifting all positions, causality, gradcheck, query chunking |
 | 4. Model | presets, logging, `polar_transformer/polar_diagnostics.py` | `tests/test_polar_integration.py`: `P1.nl.off` reproduces `B1.nl.qkn`'s loss to $10^{-7}$; checkpoint round trip; logging; `torch.compile` and bf16 on CUDA |
+| 5. Synthetic estimator | `dynamics/polar_estimator.py`: the paper's generative model (vMF readings at token-specific magnitudes, 20% outliers), the exact mixture ML by EM and simpler references, the layer at the true parameters, and trained layers against softmax (CPU, ~30 min) | `tests/test_polar_synthetic.py`: the vMF normalizer and sampler, the simulated readings against the model, the EM estimate (the consensus without outliers, a local maximum with them), the layer at the true parameters as one IRLS step |
 
 To confirm each suite can fail, bugs were planted in the reference, kernels and layer (swapped $c_r$/$c_t$, a flipped
 rotation, $m$ for $m^2$, a leaky mask, and others). Every one was caught.
@@ -200,7 +201,15 @@ python tests/test_polar_theory.py
 python tests/test_polar_kernels.py
 python tests/test_polar_layer.py
 python tests/test_polar_integration.py
+python tests/test_polar_synthetic.py
 ```
+
+Stage 5 results (d = 16, 64 readings, mean angle to the true direction; three seeds agree to 0.1°): the ML estimate
+14.0°, the precision-weighted consensus 17.9°; trained, one Polar layer 17.6° and four 16.1°, against dot-product
+attention with rotated values 19.7° (four layers 18.4°), and about 40° for every model whose values are not rotated.
+One step from a token's own reading learns weights much flatter than the true precision, and the key-magnitude
+precision only moves when $\eta$ starts at a scale where its gradient does not vanish (`polar.h1`), giving 0.3° in a
+stack. Run `python dynamics/polar_estimator.py` for the full table.
 
 The DKA, RFA and baseline suites are still there (`tests/test_dka_*.py`, `tests/test_smoke.py`,
 `tests/check_regression.py`).
@@ -209,13 +218,13 @@ The DKA, RFA and baseline suites are still there (`tests/test_dka_*.py`, `tests/
 
 ## Roadmap
 
-- **Synthetic check of the estimator:** simulate a rotating direction read at random magnitudes with outliers. Compare
-  a trained layer, and the untrained filter with the true parameters, against the maximum-likelihood estimate.
 - **20M runs on WikiText-103:** `P1.nl` against `B1.nl` and `B1.nl.qkn`, the ablations above, and length extrapolation.
   Diagnostics to watch: where heads settle between the XSA step and the full step ($c_r$, $c_t$), whether $\eta$ moves
   away from 0, the residual norm by depth, and how $\alpha$ behaves beyond the training length.
-- **Fused kernel** through FlexAttention: a `score_mod` covers both weights, and the logsumexp gives $W$ and with it
-  the step shares.
+- **Fused kernel:** the exponential log-weight is linear in the cosine, $\log w_{ij} = \langle q'_i, k'_jangle$ with
+  $q' = [\hat q, 1]$ and $k' = [2\kappa_j \hat k / d, -2\kappa_j / d]$ (both rotated), so stock fused attention (SDPA)
+  computes $\pi$ and $ar v$; a null key of logit $\log c_t$ with a value channel of ones gives $lpha_t$, and $lpha_r$
+  follows. A custom Triton kernel only if that falls short.
 - **Planned ablation:** aggregate the values with $w_{ij}\kappa_j$, so a key's confidence also weights its value. At
   present a key with almost no magnitude has $\kappa \approx 0$, so every query gives it the maximum weight.
 - **Later:** the paper's extensions (Learned-Scatter, signed amplitudes, stochastic dynamics, coupled prediction).
