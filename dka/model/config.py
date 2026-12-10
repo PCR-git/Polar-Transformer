@@ -1,10 +1,10 @@
-"""Typed configuration of the transformer backbones (the RFA and DKA layers are configured by dka.RFAConfig and
-dka.DKAConfig)."""
+"""Typed configuration of the transformer backbones (the RFA, DKA and Polar layers are configured by dka.RFAConfig,
+dka.DKAConfig and dka.PolarConfig)."""
 
 from dataclasses import dataclass
 from typing import Literal, Optional, Union
 
-from dka import RFAConfig, DKAConfig
+from dka import RFAConfig, DKAConfig, PolarConfig
 
 
 @dataclass(frozen=True)
@@ -94,7 +94,7 @@ class BackboneConfig:
     (Llama) feedforward network, a final norm, and optional d->d projections around the stack.
     """
 
-    attention: Union[RFAConfig, DKAConfig, AttentionConfig]
+    attention: Union[RFAConfig, DKAConfig, PolarConfig, AttentionConfig]
     n_blocks: int
     ffn_dim: int
     norm: Optional[Literal["layer", "rms"]] = "layer"  # None = no normalization layers at all

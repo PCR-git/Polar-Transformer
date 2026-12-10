@@ -76,7 +76,7 @@ def reference_out(layer, x, t):
         for h in range(H):
             sc = lambda key: None if p[key] is None else p[key][h].item()
             if c.step == "proximal" and c.shares == "fixed":           # alpha = W / (c + W) with W = 1
-                c_r, c_t = (1 - sc("alpha_r")) / sc("alpha_r"), (1 - sc("alpha_t")) / sc("alpha_t")
+                c_r, c_t = (1 - sc("share_r")) / sc("share_r"), (1 - sc("share_t")) / sc("share_t")
             else:
                 c_r, c_t = (sc("c_r"), sc("c_t")) if c.step == "proximal" else (1.0, 1.0)
             r = ref.polar_head(q[b, :, h], k[b, :, h], v[b, :, h], t[b], p["omega"][h], p["eta_sq"][h].item(),
@@ -196,6 +196,23 @@ def test_translation_invariance_and_causality():
         close(layer(y, t_measure=t)[0][:, :5], out[:, :5], 1e-13)
         full = layer(x, t_measure=t, causal=False)[0]
         assert (layer(y, t_measure=t, causal=False)[0][:, :5] - full[:, :5]).abs().max() > 1e-3
+
+
+def test_query_chunks():
+    """Processing the queries in blocks (query_chunk, for long evaluations) gives the same output and diagnostics, with
+    and without causality, for chunk sizes that do and do not divide the length."""
+    x, t = inputs(N=7)
+    for kw in (dict(), dict(weight="student_t", shares="fixed"), dict(step="add")):
+        layer = make_layer(**kw)
+        for causal in (True, False):
+            out, info = layer(x, t_measure=t, causal=causal, return_metadata=True)
+            for chunk in (1, 3):
+                layer.query_chunk = chunk
+                out_c, info_c = layer(x, t_measure=t, causal=causal, return_metadata=True)
+                layer.query_chunk = None
+                close(out_c, out, 1e-13)
+                for key in ("log_W", "V_bar", "dV") + (("alpha_r",) if info["alpha_r"] is not None else ()):
+                    close(info_c[key], info[key], 1e-13)
 
 
 def test_gradcheck():

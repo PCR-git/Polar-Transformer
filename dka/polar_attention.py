@@ -30,6 +30,9 @@ class MultiheadPolarAttention(nn.Module):
         log_nu_t     Student-t degrees of freedom, nu_t = exp(log_nu_t) (weight="student_t")
         log_c_r, log_c_t   radial and tangential prior precisions (step="proximal", shares="evidence")
         share_r_raw, share_t_raw   alpha_r = sigmoid(share_r_raw), alpha_t likewise (shares="fixed")
+
+    query_chunk (attribute, None = all at once): process the queries in blocks of this size against all keys (the
+    same result with less memory; set by the evaluations for long sequences).
     """
 
     def __init__(self, config: PolarConfig):
@@ -62,6 +65,7 @@ class MultiheadPolarAttention(nn.Module):
         logit = math.log(c.init_fixed_share / (1 - c.init_fixed_share))
         self.share_r_raw = nn.Parameter(full(logit)) if proximal and not evidence_shares else None
         self.share_t_raw = nn.Parameter(full(logit)) if proximal and not evidence_shares else None
+        self.query_chunk = None
 
     def head_params(self):
         """Constrained per-head parameters: dict of [H] tensors (omega [H, head_dim / 2]); absent ones are None."""
@@ -71,7 +75,7 @@ class MultiheadPolarAttention(nn.Module):
         return dict(omega=self.omega, rho_sq=rho_sq,
                     eta_sq=torch.zeros_like(rho_sq) if self.log_eta_sq is None else torch.exp(self.log_eta_sq),
                     nu_t=exp(self.log_nu_t), c_r=exp(self.log_c_r), c_t=exp(self.log_c_t),
-                    alpha_r=sig(self.share_r_raw), alpha_t=sig(self.share_t_raw))
+                    share_r=sig(self.share_r_raw), share_t=sig(self.share_t_raw))
 
     def forward(self, x, t_measure=None, causal=True, return_metadata=False):
         """
@@ -100,11 +104,31 @@ class MultiheadPolarAttention(nn.Module):
         Qu = rotate(unit(Q, c.epsilon), cos, -sin)
         Ku = rotate(unit(K, c.epsilon), cos, -sin)
         kappa = key_precision(sq_norm(K), p["eta_sq"], p["rho_sq"], c.epsilon)
-        logw = log_weights(agreement(Qu, Ku), kappa, hd, p["nu_t"])
-        mask = torch.ones(N, N, dtype=torch.bool, device=x.device).tril()[None, :, :, None] if causal else None
-        log_W, pi = evidence(logw, mask)
-        V_bar = estimate(pi, V, cos, sin, rotate_values=c.rotate_values)
+        chunk = self.query_chunk if self.query_chunk and N > self.query_chunk else N
+        rows = [self._rows(p, Qu, Ku, V, kappa, cos, sin, i0, min(i0 + chunk, N), causal)
+                for i0 in range(0, N, chunk)]
+        cat = lambda key: None if rows[0][key] is None else torch.cat([r[key] for r in rows], dim=1)
+        dV = cat("dV")
+        out = self.W_o(dV.reshape(B, N, H * hd).to(x.dtype))
 
+        info = {k: v for k, v in p.items() if v is not None}
+        if return_metadata:
+            info.update(attn_mat=rows[0]["pi"].permute(0, 3, 1, 2) if len(rows) == 1 else None,   # only unchunked
+                        log_W=cat("log_W"), alpha_r=cat("alpha_r"), alpha_t=cat("alpha_t"), kappa=kappa, V=V,
+                        V_bar=cat("V_bar"), dV=dV)
+        return out, info
+
+    def _rows(self, p, Qu, Ku, V, kappa, cos, sin, i0, i1, causal):
+        """Queries i0..i1-1 against all keys: dict of dV, V_bar, log_W, alpha_r, alpha_t, pi for those rows."""
+        c = self.config
+        N = Ku.shape[1]
+        logw = log_weights(agreement(Qu[:, i0:i1], Ku), kappa, c.head_dim, p["nu_t"])
+        mask = None
+        if causal:
+            pos = torch.arange(N, device=Ku.device)
+            mask = (pos[None, :] <= pos[i0:i1, None])[None, :, :, None]
+        log_W, pi = evidence(logw, mask)
+        V_bar = estimate(pi, V, cos, sin, cos[:, i0:i1], sin[:, i0:i1], rotate_values=c.rotate_values)
         alpha_r = alpha_t = None
         if c.step == "add":
             dV = V_bar
@@ -112,12 +136,6 @@ class MultiheadPolarAttention(nn.Module):
             if c.shares == "evidence":
                 alpha_r, alpha_t = step_shares(log_W, self.log_c_r), step_shares(log_W, self.log_c_t)
             else:
-                alpha_r, alpha_t = p["alpha_r"].expand_as(log_W), p["alpha_t"].expand_as(log_W)
-            dV = proximal_step(V, V_bar, alpha_r, alpha_t, c.epsilon)
-        out = self.W_o(dV.reshape(B, N, H * hd).to(x.dtype))
-
-        info = {k: v for k, v in p.items() if v is not None}
-        if return_metadata:
-            info.update(attn_mat=pi.permute(0, 3, 1, 2), log_W=log_W, alpha_r=alpha_r, alpha_t=alpha_t, kappa=kappa,
-                        V=V, V_bar=V_bar, dV=dV)
-        return out, info
+                alpha_r, alpha_t = p["share_r"].expand_as(log_W), p["share_t"].expand_as(log_W)
+            dV = proximal_step(V[:, i0:i1], V_bar, alpha_r, alpha_t, c.epsilon)
+        return dict(dV=dV, V_bar=V_bar, log_W=log_W, alpha_r=alpha_r, alpha_t=alpha_t, pi=pi)

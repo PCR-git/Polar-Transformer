@@ -9,7 +9,7 @@ DKA layers instead (same args for the dynamics and noise).
 
 import torch.nn as nn
 
-from dka import RFAConfig, DKAConfig
+from dka import RFAConfig, DKAConfig, PolarConfig
 from .blocks import Block, build_attention
 from .config import AttentionConfig, BackboneConfig
 from .baselines import MultiHeadAttentionLayer
@@ -54,6 +54,32 @@ def attention_config_from_args(args, d_model, n_heads, width):
                            qk_norm=getattr(args, "baseline_qk_norm", False),
                            kernel="fused" if getattr(args, "dka_kernel", "explicit") in ("flex", "triton")
                            else "explicit")
+
+
+def polar_config_from_args(args, d_model, n_heads, width):
+    """PolarConfig of a Polar Transformer layer (args.attention_type = "polar") from the polar_* flags. No lift only
+    (width = d_model, head_dim = width / n_heads real channels), explicit kernel only."""
+    if not getattr(args, "no_lift", False):
+        raise ValueError("the Polar Transformer uses the no-lift layout only: set no_lift=True")
+    if getattr(args, "dka_kernel", "explicit") != "explicit":
+        raise ValueError("the Polar Transformer has only the explicit kernel (dka_kernel='explicit')")
+    if width % n_heads != 0:
+        raise ValueError(f"width={width} is not divisible by n_heads={n_heads}")
+    return PolarConfig(d_model=d_model, n_heads=n_heads, head_dim=width // n_heads,
+                       rope="sc_rope" if getattr(args, "use_SC_RoPE", False) else "rope",
+                       rope_base=getattr(args, "rope_base", 10000.0),
+                       weight=getattr(args, "polar_weight", "exponential"),
+                       init_nu_t=getattr(args, "polar_init_nu_t", 16.0),
+                       key_magnitude=getattr(args, "polar_key_magnitude", True),
+                       init_half_magnitude=getattr(args, "polar_init_half_magnitude", 0.1),
+                       init_logit_gain=getattr(args, "polar_init_logit_gain", None),
+                       step=getattr(args, "polar_step", "proximal"),
+                       shares=getattr(args, "polar_shares", "evidence"),
+                       init_c_r=getattr(args, "polar_init_c_r", 1.0),
+                       init_c_t=getattr(args, "polar_init_c_t", 1.0),
+                       init_fixed_share=getattr(args, "polar_init_fixed_share", 0.5),
+                       rotate_values=getattr(args, "polar_rotate_values", True),
+                       epsilon=getattr(args, "polar_epsilon", 1e-6))
 
 
 def rfa_config_from_args(args, n_heads, input_dim, query_key_dim=None, value_dim=None,

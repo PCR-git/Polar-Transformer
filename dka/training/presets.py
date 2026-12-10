@@ -4,8 +4,8 @@ Named model configurations from the paper, as overrides of the notebook-style `a
     args = make_args("M3", device=device)     # defaults + preset + any overrides
     model = build_language_model(args)
 
-Presets starting with "B" are dot-product baselines (TransformerNetwork), those starting with "D" are DKA,
-the others are RFA. RFA presets ending in ".I" output the innovation W_o (V_bar - V) instead of the
+Presets starting with "B" are dot-product baselines (TransformerNetwork), those starting with "D" are DKA, those
+starting with "P" are the Polar Transformer (attention_type="polar"), the others are RFA. RFA presets ending in ".I" output the innovation W_o (V_bar - V) instead of the
 estimate W_o V_bar (the published runs).
 """
 
@@ -66,6 +66,18 @@ BASE_ARGS = dict(
     baseline_null=False,              # innovation only: null slot with value V_i and a learned logit per head
     baseline_qk_norm=False,           # unit-normalized queries and keys, score g_h cos(q, k) (polar DKA's test)
     yarn_original_length=None,        # inference: e.g. --set yarn_original_length=512 applies YaRN to RoPE models
+
+    # Polar Transformer (only used when attention_type="polar"; no lift only; dka.PolarConfig documents each flag)
+    polar_weight="exponential",       # "exponential" (softmax) or "student_t"
+    polar_init_nu_t=16.0,             # initial nu_t of the Student-t weight
+    polar_key_magnitude=True,         # learned eta^2: token-specific key precision (False: eta = 0, QK-norm attention)
+    polar_init_half_magnitude=0.1,    # eta^2 = rho^2 m_0^2 at init: kappa is half its maximum at |K| = m_0
+    polar_init_logit_gain=None,       # initial 2 / (d rho^2); None = sqrt(head_dim), the QK-norm baseline's
+    polar_step="proximal",            # "proximal" (radial-tangential step) or "add" (W_o v_bar, the standard block)
+    polar_shares="evidence",          # "evidence" (alpha = W / (c + W)) or "fixed" (learned per head, learned-XSA-like)
+    polar_init_c_r=1.0, polar_init_c_t=1.0, polar_init_fixed_share=0.5,
+    polar_rotate_values=True,         # transport the values to the query's time
+    polar_epsilon=1e-6,
 )
 
 _SC = dict(use_SC_RoPE=True, scale_decay_by_time_interval=False, use_log_linear_decay=False)
@@ -516,6 +528,22 @@ PRESETS.setdefault("M3.b1.pp1024.nl", dict(PRESETS["M3.b1.r1e4"], **_PG, **_PP, 
                                            train_batch_size=8, no_lift=True,
                                            rope_base=PRESETS["D3.b1.pp1024"]["rope_base"]))
 
+# The Polar Transformer (Polar Transformer.tex; added 2026-12-09) on the standard 19.4M WikiText-103 setup with no lift,
+# everything else as B1.nl (RoPE base 10^4, LayerNorm, ReLU FFN, Adam), next to B1.nl and its QK-norm twin B1.nl.qkn
+# (score g_h cos(q, k), g_h from sqrt(head_dim), as the Polar layer's initial logit gain 2 / (d rho^2)). P1.nl: the full
+# method with attention pre-norm (the default; the paper's form without it is .nopre). Ablations: .st Student-t weight;
+# the paper's three changes one at a time, .noeta (eta = 0: no key-magnitude test), .norot (no value transport), .add
+# (the standard step W_o v_bar); .off all three (QK-norm attention, = B1.nl.qkn up to the RoPE sign convention); .fixed
+# step shares learned per head, independent of the evidence (learned-XSA-like); .tied c_r = c_t (one prior precision, the
+# null-slot model) is not a preset: it needs a shared parameter.
+PRESETS.setdefault("B1.nl.qkn", dict(PRESETS["B1.nl"], baseline_qk_norm=True))
+PRESETS.setdefault("P1.nl", dict(PRESETS["B1.nl"], attention_type="polar"))
+for _tag, _over in (("nopre", dict(use_real_input_norm=False)), ("st", dict(polar_weight="student_t")),
+                    ("noeta", dict(polar_key_magnitude=False)), ("norot", dict(polar_rotate_values=False)),
+                    ("add", dict(polar_step="add")), ("fixed", dict(polar_shares="fixed")),
+                    ("off", dict(polar_key_magnitude=False, polar_rotate_values=False, polar_step="add"))):
+    PRESETS.setdefault(f"P1.nl.{_tag}", dict(PRESETS["P1.nl"], **_over))
+
 
 def make_args(preset, **overrides):
     """Namespace of BASE_ARGS, updated with PRESETS[preset], then with `overrides`."""
@@ -530,6 +558,10 @@ def make_args(preset, **overrides):
 
 def is_baseline(args):
     return args.preset.startswith("B")
+
+
+def is_polar(args):
+    return getattr(args, "attention_type", "rfa") == "polar"
 
 
 def ffn_width(args, d):
@@ -547,6 +579,12 @@ def backbone_config(args):
     from dka.model.compat import attention_config_from_args, rfa_config_from_args, rfa_backbone_config
     norm, ffn = getattr(args, "norm_type", "layer"), getattr(args, "ffn_type", "relu")
     lift = 1 if getattr(args, "no_lift", False) else 2   # no_lift: d -> d projections in every model (heads of standard width)
+    if is_polar(args):
+        from dka.model.compat import polar_config_from_args
+        attention = polar_config_from_args(args, args.d_e, args.n_heads, lift * args.d_e)
+        return BackboneConfig(attention=attention, n_blocks=args.num_blocks, ffn_dim=ffn_width(args, args.d_e),
+                              norm=norm, attn_norm=args.use_real_input_norm, ffn_norm=args.use_real_output_norm,
+                              io_projections=args.io_projections, ffn=ffn)
     if is_baseline(args):
         attention = attention_config_from_args(args, args.d_e, args.n_heads, lift * args.d_e)
         return BackboneConfig(attention=attention, n_blocks=args.num_blocks, ffn_dim=ffn_width(args, args.d_e),

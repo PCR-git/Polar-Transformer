@@ -1,6 +1,7 @@
 import torch.nn as nn
 
-from dka import RFAConfig, DKAConfig, MultiheadIsotropicRFA, MultiheadIsotropicDKA
+from dka import (RFAConfig, DKAConfig, PolarConfig, MultiheadIsotropicRFA, MultiheadIsotropicDKA,
+                 MultiheadPolarAttention)
 from .config import AttentionConfig, BackboneConfig
 from .baselines import MultiHeadAttentionLayer
 
@@ -19,11 +20,14 @@ class SwiGLU(nn.Module):
 
 
 def build_attention(config):
-    """RFA layer for an RFAConfig, DKA layer for a DKAConfig, baseline dot-product attention for an AttentionConfig."""
+    """RFA layer for an RFAConfig, DKA layer for a DKAConfig, Polar Transformer attention for a PolarConfig, baseline
+    dot-product attention for an AttentionConfig."""
     if isinstance(config, RFAConfig):
         return MultiheadIsotropicRFA(config)
     if isinstance(config, DKAConfig):
         return MultiheadIsotropicDKA(config)
+    if isinstance(config, PolarConfig):
+        return MultiheadPolarAttention(config)
     if isinstance(config, AttentionConfig):
         return MultiHeadAttentionLayer(config)
     raise TypeError(f"Unknown attention config type {type(config).__name__}")

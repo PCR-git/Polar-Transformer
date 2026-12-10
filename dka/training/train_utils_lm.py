@@ -16,6 +16,7 @@ _RFA_LOG_KEYS = {"mu_v": "mu", "sigma_sq_v": "sigma", "sigma_tilde_sq_v": "sigma
                  "eta_sq_v": "eta", "gamma_sq_v": "gamma", "tau": "tau", "nu_over_d": "nu_over_d",
                  "prior_weight": "prior_weight", "zeta": "zeta", "saturation": "saturation",
                  "step_mean": "step", "v_inf_all": "v_inf_all", "v_inf_test_all": "v_inf_test_all", "b_all": "b_all"}
+_POLAR_LOG_KEYS = ("rho_sq", "eta_sq", "c_r", "c_t", "nu_t", "share_r", "share_t")   # Polar: history['polar_<key>'], [n_blocks, H]
 _PER_BLOCK_KEYS = ("prior_weight", "zeta", "saturation", "step_mean", "v_inf_all", "v_inf_test_all", "b_all")   # logged for every block, [n_blocks, H]; the rest last block, [H]
 
 
@@ -104,6 +105,11 @@ def single_epoch_lm(model, train_loader, history, optimizer, args, scheduler=Non
                 else:
                     value = infos[-1][key].detach()
                 history.setdefault(hist_key, []).append(value.cpu().numpy())
+        if it % log_every == 0 and isinstance(infos[-1], dict) and "rho_sq" in infos[-1]:
+            for key in _POLAR_LOG_KEYS:
+                if key in infos[-1]:
+                    value = torch.stack([info[key].detach().float() for info in infos])
+                    history.setdefault(f"polar_{key}", []).append(value.cpu().numpy())
 
     return output_dict, history
 

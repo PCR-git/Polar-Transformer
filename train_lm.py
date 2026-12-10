@@ -13,6 +13,8 @@ Presets are defined in dka/training/presets.py. Each run writes to <out-dir>/<da
     lm_epoch_N.pt   model weights after epoch N (the two most recent epochs; ~77 MB each)
     resume.pt       weights + optimizer/scheduler state of the latest epoch (deleted when the run finishes)
     metrics.txt     per-epoch train/validation loss, validation perplexity, time; test perplexity at the end
+    polar_diag.txt  Polar Transformer models: per-head scalars, evidence and step shares by position, residual RMS by
+                    depth, on validation sequences after every epoch (dka/polar_diagnostics.py)
     training_progress_epoch_N.png
 The default <out-dir> is $DKA_RUNS_DIR if set (e.g. a folder outside a synced source tree), else ./runs.
 """
@@ -29,7 +31,10 @@ import matplotlib
 matplotlib.use("Agg")
 import torch
 
+from dka import MultiheadPolarAttention
+from dka.polar_diagnostics import polar_diagnostics, format_polar_diagnostics
 from dka.training import single_epoch_lm, evaluate_lm
+from dka.training.train_utils_lm import _autocast
 from dka.training.lm_data import DATASETS, load_tokenizer, load_lm_datasets, make_dataloaders, make_pg19_dataloaders
 from dka.training.presets import PRESETS, make_args, build_language_model
 from dka.utils import count_parameters, seed_everything
@@ -240,6 +245,12 @@ def main():
             os.remove(resume_path)
         plot_training_progress_lm(history, epoch, run_dir)
         write_metrics(metrics_path, header, history)
+        if any(isinstance(m, MultiheadPolarAttention) for m in model.modules()):
+            ids = next(iter(loaders["validation"]))["input_ids"][:4].to(device)
+            with _autocast(args):
+                report = format_polar_diagnostics(polar_diagnostics(model, ids), f"epoch {epoch + 1}")
+            with open(os.path.join(run_dir, "polar_diag.txt"), "a") as f:
+                f.write(report + "\n\n")
         if getattr(args, "train_stop_after", None):                    # a short (diagnostic) run: one partial epoch
             break
 
