@@ -75,8 +75,8 @@ def polar_config_from_args(args, d_model, n_heads, width):
                        init_logit_gain=getattr(args, "polar_init_logit_gain", None),
                        step=getattr(args, "polar_step", "proximal"),
                        shares=getattr(args, "polar_shares", "evidence"),
-                       init_c_r=getattr(args, "polar_init_c_r", 1.0),
-                       init_c_t=getattr(args, "polar_init_c_t", 1.0),
+                       init_c_r=getattr(args, "polar_init_c_r", None),
+                       init_c_t=getattr(args, "polar_init_c_t", None),
                        init_fixed_share=getattr(args, "polar_init_fixed_share", 0.5),
                        rotate_values=getattr(args, "polar_rotate_values", True),
                        epsilon=getattr(args, "polar_epsilon", 1e-6))

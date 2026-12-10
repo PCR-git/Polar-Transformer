@@ -231,7 +231,8 @@ def test_gradcheck():
 
 
 def test_initialization():
-    """At initialization: logit gain 2 / (d rho^2) = sqrt(head_dim) (the QK-norm baseline's), c_r = c_t = 1, kappa
+    """At initialization: logit gain 2 / (d rho^2) = sqrt(head_dim) (the QK-norm baseline's), c_r = c_t = e^{-g} (the
+    baseline's null slot: log c + g = 0, cf. test_tied_priors_are_the_null_slot_baseline), or 1 when given, kappa
     within 1% of its maximum for typical keys (eta^2 = rho^2 m_0^2, m_0 = 0.1), so the attention weights are close to
     those of eta = 0."""
     torch.manual_seed(0)
@@ -239,8 +240,11 @@ def test_initialization():
     layer = MultiheadPolarAttention(PolarConfig(**cfg))
     p = layer.head_params()
     close(2 / (16 * p["rho_sq"]), 4.0, 1e-5)
-    close(p["c_r"], 1.0, 0)
-    close(p["c_t"], 1.0, 0)
+    close(p["c_r"], math.exp(-4.0), 1e-7)
+    close(p["c_t"], math.exp(-4.0), 1e-7)
+    p1 = MultiheadPolarAttention(PolarConfig(init_c_r=1.0, init_c_t=1.0, **cfg)).head_params()
+    close(p1["c_r"], 1.0, 0)
+    close(p1["c_t"], 1.0, 0)
     x = torch.randn(2, 32, 64)
     _, info = layer(x, return_metadata=True)
     assert (info["kappa"] * p["rho_sq"] > 0.99).float().mean() > 0.99

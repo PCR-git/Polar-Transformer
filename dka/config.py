@@ -567,6 +567,10 @@ class PolarConfig:
         shares:          "evidence": alpha_r = W / (c_r + W), alpha_t = W / (c_t + W), c_r and c_t log-parameterized
                          per head; "fixed": alpha_r, alpha_t learned per head, independent of the evidence (sigmoid,
                          from init_fixed_share), the learned-XSA-like ablation
+        init_c_r, init_c_t:  initial prior precisions; None (the default) = e^{-g} at the initial logit gain g: the
+                         null slot worth one key orthogonal to the query (log-weight -g), so that alpha = W / (c + W)
+                         starts where the baseline's learned null slot does (logit 0 against scores g cos); 1 = worth one
+                         perfectly agreeing key (alpha ~ N e^{-g} at init: the steps start near 0 at early positions)
         rotate_values:   transport the values to the query's time (False: aggregate them as they are; an ablation)
         epsilon:         floor under |Q|^2, |K|^2 (normalization, kappa) and |V|^2 (the proximal step)
 
@@ -586,8 +590,8 @@ class PolarConfig:
     init_logit_gain: Optional[float] = None
     step: Literal["proximal", "add"] = "proximal"
     shares: Literal["evidence", "fixed"] = "evidence"
-    init_c_r: float = 1.0
-    init_c_t: float = 1.0
+    init_c_r: Optional[float] = None
+    init_c_t: Optional[float] = None
     init_fixed_share: float = 0.5
     rotate_values: bool = True
     epsilon: float = 1e-6
@@ -601,5 +605,6 @@ class PolarConfig:
                 raise ValueError(f"{name} must be one of {allowed}, got {getattr(self, name)!r}")
         if not 0 < self.init_fixed_share < 1:
             raise ValueError(f"init_fixed_share must be in (0, 1), got {self.init_fixed_share}")
-        if min(self.init_nu_t, self.init_half_magnitude, self.init_c_r, self.init_c_t) <= 0 or self.epsilon < 0:
+        priors = [v for v in (self.init_c_r, self.init_c_t) if v is not None]
+        if min([self.init_nu_t, self.init_half_magnitude] + priors) <= 0 or self.epsilon < 0:
             raise ValueError("init_nu_t, init_half_magnitude, init_c_r, init_c_t must be > 0 and epsilon >= 0")

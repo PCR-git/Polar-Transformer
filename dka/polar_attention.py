@@ -60,8 +60,9 @@ class MultiheadPolarAttention(nn.Module):
         self.log_nu_t = nn.Parameter(full(math.log(c.init_nu_t))) if c.weight == "student_t" else None
         proximal = c.step == "proximal"
         evidence_shares = proximal and c.shares == "evidence"
-        self.log_c_r = nn.Parameter(full(math.log(c.init_c_r))) if evidence_shares else None
-        self.log_c_t = nn.Parameter(full(math.log(c.init_c_t))) if evidence_shares else None
+        log_c = lambda v: -gain if v is None else math.log(v)    # None: the null slot of an orthogonal key, e^{-g}
+        self.log_c_r = nn.Parameter(full(log_c(c.init_c_r))) if evidence_shares else None
+        self.log_c_t = nn.Parameter(full(log_c(c.init_c_t))) if evidence_shares else None
         logit = math.log(c.init_fixed_share / (1 - c.init_fixed_share))
         self.share_r_raw = nn.Parameter(full(logit)) if proximal and not evidence_shares else None
         self.share_t_raw = nn.Parameter(full(logit)) if proximal and not evidence_shares else None
