@@ -543,3 +543,63 @@ class DKAConfig:
 _RFA_ONLY_ARGS = {"additive_bias_type": 1, "multiplicative_bias_type": 1, "use_full_residual_norm": 1,
                   "lambda_real_zero": False,
                   "zero_process_noise": False, "zero_key_measurement_noise": False}
+
+
+@dataclass(frozen=True)
+class PolarConfig:
+    """
+    Configuration of a multi-head Polar Transformer attention layer (Polar Transformer.tex, Algorithm 1; the spec is
+    the docstring of dka/polar_reference.py).
+
+    No lift: the projections are d_model -> n_heads * head_dim, and a head's head_dim real channels are head_dim / 2
+    complex coordinates, one frequency each, in RoPE's pair layout. d = head_dim in the log-weights.
+
+        rope:            "rope" (the same RoPE spectrum in every head) or "sc_rope" (one spectrum partitioned across
+                         heads, head 0 = lowest frequencies)
+        weight:          "exponential" (Welsch, softmax attention) or "student_t" (nu_t = exp(log_nu_t) per head)
+        key_magnitude:   learn eta^2 per head (token-specific key precision kappa_j = m^2 / (eta^2 + rho^2 m^2));
+                         False fixes eta = 0, so kappa = 1 / rho^2: QK-normalized attention (an ablation)
+        init_half_magnitude: eta^2 = rho^2 m_0^2 at initialization, so kappa is half its maximum 1 / rho^2 at |K| = m_0
+        init_logit_gain: 2 / (d rho^2) at initialization, the gain on the cosine; None = sqrt(head_dim), the initial
+                         gain of the QK-norm baseline (AttentionConfig.qk_norm)
+        step:            "proximal" (the radial-tangential step, output W_o dV) or "add" (the standard Transformer's
+                         W_o v_bar, added to the stream; an ablation)
+        shares:          "evidence": alpha_r = W / (c_r + W), alpha_t = W / (c_t + W), c_r and c_t log-parameterized
+                         per head; "fixed": alpha_r, alpha_t learned per head, independent of the evidence (sigmoid,
+                         from init_fixed_share), the learned-XSA-like ablation
+        rotate_values:   transport the values to the query's time (False: aggregate them as they are; an ablation)
+        epsilon:         floor under |Q|^2, |K|^2 (normalization, kappa) and |V|^2 (the proximal step)
+
+    Planned ablation, not implemented: aggregate the values with w_ij kappa_j instead of w_ij (log kappa_j as a key
+    bias), so a key's confidence also weights its value; at eta = 0 it is the current model.
+    """
+
+    d_model: int
+    n_heads: int
+    head_dim: int
+    rope: Literal["rope", "sc_rope"] = "rope"
+    rope_base: float = 10000.0
+    weight: Literal["exponential", "student_t"] = "exponential"
+    init_nu_t: float = 16.0
+    key_magnitude: bool = True
+    init_half_magnitude: float = 0.1
+    init_logit_gain: Optional[float] = None
+    step: Literal["proximal", "add"] = "proximal"
+    shares: Literal["evidence", "fixed"] = "evidence"
+    init_c_r: float = 1.0
+    init_c_t: float = 1.0
+    init_fixed_share: float = 0.5
+    rotate_values: bool = True
+    epsilon: float = 1e-6
+
+    def __post_init__(self):
+        if self.head_dim % 2 != 0:
+            raise ValueError(f"head_dim must be even (head_dim / 2 complex coordinates), got {self.head_dim}")
+        for name, allowed in (("rope", ("rope", "sc_rope")), ("weight", ("exponential", "student_t")),
+                              ("step", ("proximal", "add")), ("shares", ("evidence", "fixed"))):
+            if getattr(self, name) not in allowed:
+                raise ValueError(f"{name} must be one of {allowed}, got {getattr(self, name)!r}")
+        if not 0 < self.init_fixed_share < 1:
+            raise ValueError(f"init_fixed_share must be in (0, 1), got {self.init_fixed_share}")
+        if min(self.init_nu_t, self.init_half_magnitude, self.init_c_r, self.init_c_t) <= 0 or self.epsilon < 0:
+            raise ValueError("init_nu_t, init_half_magnitude, init_c_r, init_c_t must be > 0 and epsilon >= 0")
