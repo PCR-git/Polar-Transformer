@@ -284,6 +284,77 @@ def test_numerics_float32_and_bfloat16():
                 assert prm.grad is None or torch.isfinite(prm.grad).all(), (autocast, n)
 
 
+def sdpa_twin(layer):
+    """The same layer (same weights) with kernel='sdpa'."""
+    import dataclasses
+    twin = MultiheadPolarAttention(dataclasses.replace(layer.config, kernel="sdpa")).to(layer.W_q.weight.dtype)
+    twin.load_state_dict(layer.state_dict())
+    return twin
+
+
+def test_sdpa_kernel_matches_explicit():
+    """kernel='sdpa' (augmented dot products, a null key for the shares) equals the explicit layer in float64,
+    outputs and every gradient (inputs and parameters), causal and not, regular and irregular times, for every
+    option of the exponential weight; with return_metadata it takes the explicit path; Student-t is refused."""
+    configs = (dict(), dict(key_magnitude=False), dict(rotate_values=False), dict(step="add"), dict(shares="fixed"),
+               dict(key_magnitude=False, rotate_values=False, step="add"), dict(epsilon=1e-6))
+    for i, kw in enumerate(configs):
+        layer = make_layer(seed=i, **kw)
+        twin = sdpa_twin(layer)
+        for causal in (True, False):
+            for irregular in (True, False):
+                x, t = inputs(B=2, N=9, seed=i + 10, irregular=irregular)
+                outs, grads = [], []
+                for m in (layer, twin):
+                    m.zero_grad()
+                    xi = x.clone().requires_grad_()
+                    out = m(xi, t_measure=t, causal=causal)[0]
+                    out.pow(2).sum().backward()
+                    outs.append(out)
+                    grads.append([xi.grad] + [p.grad for p in m.parameters()])
+                close(outs[0], outs[1], 1e-12)
+                for ga, gb in zip(*grads):
+                    close(ga, gb, 1e-10 * (1 + ga.abs().max().item()))
+    _, info = twin(x, t_measure=t, return_metadata=True)
+    assert info["attn_mat"] is not None
+    try:
+        PolarConfig(d_model=D_MODEL, n_heads=H, head_dim=HD, weight="student_t", kernel="sdpa")
+        raise AssertionError("Student-t accepted with kernel='sdpa'")
+    except ValueError:
+        pass
+
+
+def test_sdpa_kernel_numerics():
+    """kernel='sdpa' in float32 and under bfloat16 autocast with zero keys, zero values, shares at extremes
+    (log c = +-20, so alpha_t and 1 - alpha_t reach e^-20) and lags up to 1e5: finite outputs and gradients, float32
+    within 1e-5 of the explicit layer, bf16 within its rounding of float32."""
+    torch.manual_seed(0)
+    layer = MultiheadPolarAttention(PolarConfig(d_model=D_MODEL, n_heads=H, head_dim=HD))
+    with torch.no_grad():
+        layer.W_k.weight[:HD].zero_()
+        layer.W_k.bias[:HD].zero_()
+        layer.W_v.weight[HD:2 * HD].zero_()
+        layer.W_v.bias[HD:2 * HD].zero_()
+        layer.log_c_r.copy_(torch.tensor([-20.0, 0.0, 20.0]))
+        layer.log_c_t.copy_(torch.tensor([20.0, 0.0, -20.0]))
+    twin = sdpa_twin(layer)
+    x = torch.randn(2, 16, D_MODEL)
+    t = torch.cumsum(torch.rand(2, 16), 1) * torch.tensor([[1.0], [1e4]])
+    ref_out = layer(x, t_measure=t)[0]
+    for autocast in (False, True):
+        twin.zero_grad()
+        xi = x.clone().requires_grad_()
+        with torch.autocast("cpu", dtype=torch.bfloat16, enabled=autocast):
+            out = twin(xi, t_measure=t)[0]
+        assert torch.isfinite(out).all(), autocast
+        err = (out.float() - ref_out).abs().max().item() / ref_out.abs().max().item()
+        assert err < (3e-2 if autocast else 1e-5), (autocast, err)
+        out.float().pow(2).sum().backward()
+        assert torch.isfinite(xi.grad).all()
+        for n, prm in twin.named_parameters():
+            assert prm.grad is None or torch.isfinite(prm.grad).all(), (autocast, n)
+
+
 if __name__ == "__main__":
     failed = 0
     for name, fn in list(globals().items()):

@@ -25,8 +25,8 @@ This repository starts from the code of [Dynamical Kernel Attention](https://git
 keeps both layers.
 
 **Status:** work in progress. The method is being built in stages, each one tested against a literal implementation of
-the equations before the next starts. The layer and the language-model plumbing are done. Training runs, a fused
-kernel and the synthetic experiments come next (see [Roadmap](#roadmap)). For now only the main method is implemented
+the equations before the next starts. The layer and the language-model plumbing are done. The synthetic check and a fused
+kernel are done; the training runs come next (see [Roadmap](#roadmap)). For now only the main method is implemented
 (deterministic rotations, zero process noise); the paper's extensions are not.
 
 ---
@@ -175,8 +175,16 @@ presets of the DKA repository are all still available (`polar_transformer/traini
 - `evals/polar_diag.py` writes the same report at lengths beyond training. The evidence sums over every visible key,
   so the step shares grow with context length, and this report shows by how much.
 
-The layer is explicit for now: it materializes the $N \times N$ weights and runs about 2× slower than the
-baseline. A fused kernel is planned.
+The layer has two kernels. The explicit one materializes the $N \times N$ weights; it is the one the diagnostics use,
+and it is about 2× slower than the baseline. The fused one (`PolarConfig.kernel="sdpa"`, or `train_lm --kernel flex`)
+runs the exponential weight through PyTorch's `scaled_dot_product_attention`. The log-weight is a dot product of
+augmented vectors,
+
+$$-\frac{2\kappa_j(1 - c_{ij})}{d} = \Big\langle [\hat q_i, 1],\ \Big[\frac{2\kappa_j}{d}\hat k_j, -\frac{2\kappa_j}{d}\Big]\Big\rangle$$
+
+with $\hat q, \hat k$ the rotated unit directions. A null key with logit $\log c_t$ and a value channel of ones gives
+$\alpha_t$ and $1 - \alpha_t$, and $\alpha_r = c_t\alpha_t / (c_r(1 - \alpha_t) + c_t\alpha_t)$. It equals the explicit
+layer in outputs and gradients (float64), and needs no hand-written backward.
 
 ---
 
@@ -221,10 +229,9 @@ The DKA, RFA and baseline suites are still there (`tests/test_dka_*.py`, `tests/
 - **20M runs on WikiText-103:** `P1.nl` against `B1.nl` and `B1.nl.qkn`, the ablations above, and length extrapolation.
   Diagnostics to watch: where heads settle between the XSA step and the full step ($c_r$, $c_t$), whether $\eta$ moves
   away from 0, the residual norm by depth, and how $\alpha$ behaves beyond the training length.
-- **Fused kernel:** the exponential log-weight is linear in the cosine, $\log w_{ij} = \langle q'_i, k'_jangle$ with
-  $q' = [\hat q, 1]$ and $k' = [2\kappa_j \hat k / d, -2\kappa_j / d]$ (both rotated), so stock fused attention (SDPA)
-  computes $\pi$ and $ar v$; a null key of logit $\log c_t$ with a value channel of ones gives $lpha_t$, and $lpha_r$
-  follows. A custom Triton kernel only if that falls short.
+- **Scaling up past head width 128:** the SDPA kernel pads each head to a multiple of 8 above $d + 2$, and cuDNN
+  takes widths up to 128. The 20M models (width 32) run through cuDNN; at width 128 SDPA falls back to the
+  memory-efficient kernel. Options then: heads of width 120, or a Triton kernel.
 - **Planned ablation:** aggregate the values with $w_{ij}\kappa_j$, so a key's confidence also weights its value. At
   present a key with almost no magnitude has $\kappa \approx 0$, so every query gives it the maximum weight.
 - **Later:** the paper's extensions (Learned-Scatter, signed amplitudes, stochastic dynamics, coupled prediction).

@@ -58,11 +58,10 @@ def attention_config_from_args(args, d_model, n_heads, width):
 
 def polar_config_from_args(args, d_model, n_heads, width):
     """PolarConfig of a Polar Transformer layer (args.attention_type = "polar") from the polar_* flags. No lift only
-    (width = d_model, head_dim = width / n_heads real channels), explicit kernel only."""
+    (width = d_model, head_dim = width / n_heads real channels). dka_kernel 'flex' or 'triton' (train_lm --kernel)
+    selects the fused path, kernel='sdpa'."""
     if not getattr(args, "no_lift", False):
         raise ValueError("the Polar Transformer uses the no-lift layout only: set no_lift=True")
-    if getattr(args, "dka_kernel", "explicit") != "explicit":
-        raise ValueError("the Polar Transformer has only the explicit kernel (dka_kernel='explicit')")
     if width % n_heads != 0:
         raise ValueError(f"width={width} is not divisible by n_heads={n_heads}")
     return PolarConfig(d_model=d_model, n_heads=n_heads, head_dim=width // n_heads,
@@ -79,7 +78,8 @@ def polar_config_from_args(args, d_model, n_heads, width):
                        init_c_t=getattr(args, "polar_init_c_t", None),
                        init_fixed_share=getattr(args, "polar_init_fixed_share", 0.5),
                        rotate_values=getattr(args, "polar_rotate_values", True),
-                       epsilon=getattr(args, "polar_epsilon", 1e-6))
+                       epsilon=getattr(args, "polar_epsilon", 1e-6),
+                       kernel="sdpa" if getattr(args, "dka_kernel", "explicit") in ("flex", "triton") else "explicit")
 
 
 def rfa_config_from_args(args, n_heads, input_dim, query_key_dim=None, value_dim=None,

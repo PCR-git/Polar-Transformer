@@ -573,6 +573,12 @@ class PolarConfig:
                          perfectly agreeing key (alpha ~ N e^{-g} at init: the steps start near 0 at early positions)
         rotate_values:   transport the values to the query's time (False: aggregate them as they are; an ablation)
         epsilon:         floor under |Q|^2, |K|^2 (normalization, kappa) and |V|^2 (the proximal step)
+        kernel:          "explicit" (the pairwise tensors in PyTorch) or "sdpa": the exponential log-weight is a dot
+                         product of augmented vectors, -2 kappa_j (1 - c_ij) / d = <[q, 1], [2 kappa_j k / d,
+                         -2 kappa_j / d]> (q, k the rotated unit directions), so torch's scaled_dot_product_attention
+                         computes pi and v_bar (weights never materialized; cuDNN / flash / memory-efficient), and a
+                         null key of logit log c_t gives alpha_t (exponential weight only; diagnostics with
+                         return_metadata use the explicit path)
 
     Planned ablation, not implemented: aggregate the values with w_ij kappa_j instead of w_ij (log kappa_j as a key
     bias), so a key's confidence also weights its value; at eta = 0 it is the current model.
@@ -595,16 +601,20 @@ class PolarConfig:
     init_fixed_share: float = 0.5
     rotate_values: bool = True
     epsilon: float = 1e-6
+    kernel: Literal["explicit", "sdpa"] = "explicit"
 
     def __post_init__(self):
         if self.head_dim % 2 != 0:
             raise ValueError(f"head_dim must be even (head_dim / 2 complex coordinates), got {self.head_dim}")
         for name, allowed in (("rope", ("rope", "sc_rope")), ("weight", ("exponential", "student_t")),
-                              ("step", ("proximal", "add")), ("shares", ("evidence", "fixed"))):
+                              ("step", ("proximal", "add")), ("shares", ("evidence", "fixed")),
+                              ("kernel", ("explicit", "sdpa"))):
             if getattr(self, name) not in allowed:
                 raise ValueError(f"{name} must be one of {allowed}, got {getattr(self, name)!r}")
         if not 0 < self.init_fixed_share < 1:
             raise ValueError(f"init_fixed_share must be in (0, 1), got {self.init_fixed_share}")
+        if self.kernel == "sdpa" and self.weight != "exponential":
+            raise ValueError("kernel='sdpa' needs the exponential weight (the Student-t log-weight is not a dot product)")
         priors = [v for v in (self.init_c_r, self.init_c_t) if v is not None]
         if min([self.init_nu_t, self.init_half_magnitude] + priors) <= 0 or self.epsilon < 0:
             raise ValueError("init_nu_t, init_half_magnitude, init_c_r, init_c_t must be > 0 and epsilon >= 0")

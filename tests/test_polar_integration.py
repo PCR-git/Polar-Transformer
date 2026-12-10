@@ -2,7 +2,7 @@
 Checks of the Polar Transformer inside the language model: the presets build the intended configurations, P1.nl.off is
 the QK-norm baseline model B1.nl.qkn exactly, query chunking and a checkpoint round trip leave the outputs unchanged,
 training logs the per-head scalars and the diagnostics are well formed, a short training run lowers the loss, and on
-CUDA torch.compile matches eager and bf16 autocast stays finite.
+CUDA torch.compile matches eager and bf16 autocast stays finite; the SDPA kernel (--kernel flex) equals the explicit model.
 
     python tests/test_polar_integration.py
 """
@@ -128,13 +128,41 @@ def test_training_logs_and_diagnostics():
     assert model.training                                  # restored
 
 
+def test_sdpa_kernel_model():
+    """dka_kernel='flex' (train_lm --kernel flex) builds the Polar layers with kernel='sdpa', the model's loss and
+    gradients equal the explicit model's (float64, same weights), and the diagnostics still run (explicit path)."""
+    for preset in ("P1.nl", "P1.nl.fixed", "P1.nl.off"):
+        explicit, _ = small_model(preset)
+        fused, _ = small_model(preset, dka_kernel="flex")
+        assert all(b.attn.config.kernel == "sdpa" for b in fused.backbone.blocks)
+        fused.load_state_dict(explicit.state_dict())
+        explicit, fused = explicit.double(), fused.double()
+        ids = tokens()
+        losses = []
+        for m in (explicit, fused):
+            loss = m.loss(ids)[0]
+            loss.backward()
+            losses.append(loss.item())
+        assert abs(losses[0] - losses[1]) < 1e-12, losses
+        for (n, pa), pb in zip(explicit.named_parameters(), fused.parameters()):
+            assert (pa.grad - pb.grad).abs().max() < 1e-10 * (1 + pa.grad.abs().max()), (preset, n)
+    d = polar_diagnostics(fused, tokens(B=1, N=32))
+    assert len(d["layers"]) == 2
+
+
 def test_compile_and_bf16_cuda():
-    """On CUDA: the compiled backbone (as train_lm --compile) matches eager in loss and gradients, and under bf16 autocast
-    the loss and gradients are finite and close to float32's."""
+    """On CUDA, for the explicit layer (P1.nl.st) and the SDPA kernel (P1.nl, --kernel flex): the compiled backbone (as
+    train_lm --compile) matches eager in loss and gradients, and under bf16 autocast the loss and gradients are finite
+    and close to float32's."""
     if not torch.cuda.is_available():
         print("  (no CUDA: skipped)")
         return
-    model, _ = small_model("P1.nl.st")
+    for preset, kw in (("P1.nl.st", {}), ("P1.nl", dict(dka_kernel="flex"))):
+        _compile_and_bf16_cuda(preset, kw)
+
+
+def _compile_and_bf16_cuda(preset, kw):
+    model, _ = small_model(preset, **kw)
     model = model.cuda()
     ids = tokens(B=4, seed=3).cuda()
 

@@ -2,6 +2,8 @@ import math
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
+from torch.nn.attention import SDPBackend, sdpa_kernel
 
 from .config import PolarConfig
 from .init import init_rope, init_spectrally_coupled_rope
@@ -12,7 +14,8 @@ from .polar_kernels import sq_norm, unit, key_precision, agreement, log_weights,
 
 class MultiheadPolarAttention(nn.Module):
     """
-    Multi-head Polar Transformer attention (Algorithm 1 of Polar Transformer.tex), explicit kernel.
+    Multi-head Polar Transformer attention (Algorithm 1 of Polar Transformer.tex): the explicit kernel, or with
+    config.kernel = "sdpa" torch's scaled_dot_product_attention on augmented vectors (see _sdpa).
 
     Each head tests every past key by its direction against the query's, at a precision set by the key's magnitude,
     kappa_j = m^2 / (eta^2 + rho^2 m^2), with log-weight -2 kappa_j (1 - c_ij) / d (or its Student-t form); averages
@@ -105,6 +108,9 @@ class MultiheadPolarAttention(nn.Module):
         Qu = rotate(unit(Q, c.epsilon), cos, -sin)
         Ku = rotate(unit(K, c.epsilon), cos, -sin)
         kappa = key_precision(sq_norm(K), p["eta_sq"], p["rho_sq"], c.epsilon)
+        if c.kernel == "sdpa" and not return_metadata:
+            dV = self._sdpa(p, Qu, Ku, V, kappa, cos, sin, causal)
+            return self.W_o(dV.reshape(B, N, H * hd).to(x.dtype)), {k: v for k, v in p.items() if v is not None}
         chunk = self.query_chunk if self.query_chunk and N > self.query_chunk else N
         rows = [self._rows(p, Qu, Ku, V, kappa, cos, sin, i0, min(i0 + chunk, N), causal)
                 for i0 in range(0, N, chunk)]
@@ -140,3 +146,67 @@ class MultiheadPolarAttention(nn.Module):
                 alpha_r, alpha_t = p["share_r"].expand_as(log_W), p["share_t"].expand_as(log_W)
             dV = proximal_step(V[:, i0:i1], V_bar, alpha_r, alpha_t, c.epsilon)
         return dict(dV=dV, V_bar=V_bar, log_W=log_W, alpha_r=alpha_r, alpha_t=alpha_t, pi=pi)
+
+    def _sdpa(self, p, Qu, Ku, V, kappa, cos, sin, causal):
+        """
+        The layer through scaled_dot_product_attention (exponential weight). With q, k the rotated unit directions,
+
+            log w_ij = -2 kappa_j (1 - c_ij) / d = <[q_i, 1], [g_j k_j, -g_j]>,   g_j = 2 kappa_j / d,
+
+        so SDPA at scale 1 gives sum_j pi_ij V~_j (V~ the values rotated into the common frame). With evidence shares,
+        a null key [0, log c_t] (logit log c_t against every query) is prepended, its value 0 except a channel of 1,
+        and the keys' values carry a channel of 1: the outputs are alpha_t sum pi V~, alpha_t and 1 - alpha_t (each
+        in full relative precision), and
+
+            alpha_r = c_t alpha_t / (c_r (1 - alpha_t) + c_t alpha_t),   alpha_r / alpha_t = c_t / (same).
+
+        Under the causal mask a dummy query is prepended too, so that the square causal mask lets query i see the null
+        key and keys 0..i (its own output is dropped). Widths are padded to a multiple of 8.
+        Returns dV [B, N, H, D, 2], as the explicit path.
+        """
+        c = self.config
+        B, N, H, D, _ = V.shape
+        hd = c.head_dim
+        w = -(-(hd + 2) // 8) * 8
+        g = (2 / hd) * kappa[..., None]                                       # [B, N, H, 1]
+        q = Qu.flatten(-2)
+        q = F.pad(torch.cat([q, torch.ones_like(q[..., :1])], -1), (0, w - hd - 1))
+        k = F.pad(torch.cat([Ku.flatten(-2) * g, -g], -1), (0, w - hd - 1))
+        V_rot = rotate(V, cos, -sin) if c.rotate_values else V
+        f32 = torch.promote_types(V_rot.dtype, torch.float32)
+        v = V_rot.flatten(-2)
+        evidence_shares = c.step == "proximal" and c.shares == "evidence"
+        if evidence_shares:
+            v = F.pad(torch.cat([v, torch.ones_like(v[..., :1])], -1), (0, w - hd - 1))
+            null_k = F.pad(self.log_c_t.to(k.dtype).view(1, 1, H, 1).expand(B, 1, H, 1), (hd, w - hd - 1))
+            null_v = F.pad(torch.ones(B, 1, H, 1, dtype=v.dtype, device=v.device), (hd + 1, w - hd - 2))
+            k, v = torch.cat([null_k, k], 1), torch.cat([null_v, v], 1)
+            if causal:
+                q = torch.cat([torch.zeros_like(q[:, :1]), q], 1)
+        else:
+            v = F.pad(v, (0, w - hd))
+        with sdpa_kernel(_SDPA_PRIORITY, set_priority=True):
+            O = F.scaled_dot_product_attention(q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2),
+                                               is_causal=causal, scale=1.0)
+        O = O.transpose(1, 2).to(f32)
+        if evidence_shares and causal:
+            O = O[:, 1:]
+        M = O[..., :hd].unflatten(-1, (D, 2))
+        A = rotate(M, cos, sin) if c.rotate_values else M                       # alpha_t v_bar (or v_bar)
+        if not evidence_shares:
+            if c.step == "add":
+                return A
+            alpha_r, alpha_t = (p[k_].expand(B, N, H) for k_ in ("share_r", "share_t"))
+            return proximal_step(V, A, alpha_r, alpha_t, c.epsilon)
+        a_t, a_null = O[..., hd], O[..., hd + 1]                                # alpha_t, 1 - alpha_t
+        denom = p["c_r"] * a_null + p["c_t"] * a_t
+        alpha_r, ratio = p["c_t"] * a_t / denom, p["c_t"] / denom
+        # dV = alpha_t v_bar + (alpha_r - alpha_t) <v, v_bar> v / m_v^2 - alpha_r v, with alpha_t v_bar = A
+        proj = (V * A).sum(dim=(-1, -2)) / (sq_norm(V) + c.epsilon)
+        return A + ((ratio - 1) * proj)[..., None, None] * V - alpha_r[..., None, None] * V
+
+
+# scaled_dot_product_attention's backends in order of preference (as the baselines: PyTorch's own choice falls back
+# to the memory-efficient kernel where flash attention is not built, e.g. the RTX 50xx, where cuDNN's is faster)
+_SDPA_PRIORITY = [SDPBackend.FLASH_ATTENTION, SDPBackend.CUDNN_ATTENTION, SDPBackend.EFFICIENT_ATTENTION,
+                  SDPBackend.MATH]
