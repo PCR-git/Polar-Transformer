@@ -128,7 +128,7 @@ out, info = layer(x, t_measure=torch.cumsum(torch.rand(4, 512), 1))   # irregula
 | --- | --- |
 | `rope`, `rope_base` | `"rope"` (the same spectrum in every head) or `"sc_rope"` (one spectrum split across heads) |
 | `weight`, `init_nu_t` | `"exponential"` (softmax, default) or `"student_t"`, with $\nu_t$ learned per head |
-| `key_magnitude`, `init_half_magnitude` | learned $\eta^2$ per head; the default $\eta^2 = \rho^2 m_0^2$ with $m_0 = 0.1$ makes $\kappa$ half its maximum at $\|k\| = m_0$. `False` fixes $\eta = 0$ (an ablation) |
+| `key_magnitude`, `init_half_magnitude` | learned $\eta^2$ per head; $\eta^2 = \rho^2 m_0^2$ makes $\kappa$ half its maximum at $\|k\| = m_0$, by default $m_0 = \sqrt{d/3}$, the typical key norm at initialization (far below the key norms $\eta$ gets no gradient); the initial gain $\sqrt{d}$ holds at $m_0$. `False` fixes $\eta = 0$ (an ablation) |
 | `init_logit_gain` | initial $2/(d\rho^2)$; default $\sqrt{d}$, which matches the QK-norm baseline's starting gain |
 | `step` | `"proximal"` (default) or `"add"`, the standard $W_o\bar v$ (an ablation) |
 | `shares` | `"evidence"`: $\alpha = W/(c+W)$, with $c_r, c_t$ learned per head. `"fixed"`: $\alpha_r, \alpha_t$ learned per head, independent of $W$ (a learned-XSA-like ablation) |
@@ -213,11 +213,12 @@ python tests/test_polar_synthetic.py
 ```
 
 Stage 5 results (d = 16, 64 readings, mean angle to the true direction; three seeds agree to 0.1°): the ML estimate
-14.0°, the precision-weighted consensus 17.9°; trained, one Polar layer 17.6° and four 16.1°, against dot-product
+14.0°, the precision-weighted consensus 17.9°; trained, one Polar layer 17.4° and four 15.9°, against dot-product
 attention with rotated values 19.7° (four layers 18.4°), and about 40° for every model whose values are not rotated.
-One step from a token's own reading learns weights much flatter than the true precision, and the key-magnitude
-precision only moves when $\eta$ starts at a scale where its gradient does not vanish (`polar.h1`), giving 0.3° in a
-stack. Run `python dynamics/polar_estimator.py` for the full table.
+One step from a token's own reading learns weights much flatter than the true precision (learned $\kappa$ rising
+12.7 → 18.5 over magnitudes where the true one rises 0.2 → 80). $\eta$ learns only when it starts near the key norms
+(the default): started at $m_0 = 0.1$ (`polar.h01`, the earlier default) $\kappa$ stays flat and $\eta$ where it began,
+costing 0.2° (one layer) and 0.5° (four). Run `python dynamics/polar_estimator.py` for the full table.
 
 The DKA, RFA and baseline suites are still there (`tests/test_dka_*.py`, `tests/test_smoke.py`,
 `tests/check_regression.py`).

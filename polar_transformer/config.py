@@ -559,9 +559,14 @@ class PolarConfig:
         weight:          "exponential" (Welsch, softmax attention) or "student_t" (nu_t = exp(log_nu_t) per head)
         key_magnitude:   learn eta^2 per head (token-specific key precision kappa_j = m^2 / (eta^2 + rho^2 m^2));
                          False fixes eta = 0, so kappa = 1 / rho^2: QK-normalized attention (an ablation)
-        init_half_magnitude: eta^2 = rho^2 m_0^2 at initialization, so kappa is half its maximum 1 / rho^2 at |K| = m_0
-        init_logit_gain: 2 / (d rho^2) at initialization, the gain on the cosine; None = sqrt(head_dim), the initial
-                         gain of the QK-norm baseline (AttentionConfig.qk_norm)
+        init_half_magnitude: eta^2 = rho^2 m_0^2 at initialization, so kappa is half its maximum 1 / rho^2 at
+                         |K| = m_0, where d kappa / d log eta^2 is largest; None = sqrt(head_dim / 3), the typical key
+                         norm at initialization (a pre-normed input of RMS 1 through nn.Linear's default init gives
+                         each key coordinate variance 1/3). Far below the key norms (e.g. 0.1) kappa ~ 1 / rho^2 and
+                         d kappa / d log eta^2 ~ eta^2, so eta gets no gradient (the Stage 5 dead zone)
+        init_logit_gain: the gain on the cosine, 2 kappa / d, at initialization for a key of norm m_0; None =
+                         sqrt(head_dim), the initial gain of the QK-norm baseline (AttentionConfig.qk_norm). With
+                         key_magnitude, rho^2 = 1 / (d g) (keys far above m_0 approach 2 g); without it, rho^2 = 2 / (d g)
         step:            "proximal" (the radial-tangential step, output W_o dV) or "add" (the standard Transformer's
                          W_o v_bar, added to the stream; an ablation)
         shares:          "evidence": alpha_r = W / (c_r + W), alpha_t = W / (c_t + W), c_r and c_t log-parameterized
@@ -592,7 +597,7 @@ class PolarConfig:
     weight: Literal["exponential", "student_t"] = "exponential"
     init_nu_t: float = 16.0
     key_magnitude: bool = True
-    init_half_magnitude: float = 0.1
+    init_half_magnitude: Optional[float] = None
     init_logit_gain: Optional[float] = None
     step: Literal["proximal", "add"] = "proximal"
     shares: Literal["evidence", "fixed"] = "evidence"
@@ -616,5 +621,6 @@ class PolarConfig:
         if self.kernel == "sdpa" and self.weight != "exponential":
             raise ValueError("kernel='sdpa' needs the exponential weight (the Student-t log-weight is not a dot product)")
         priors = [v for v in (self.init_c_r, self.init_c_t) if v is not None]
-        if min([self.init_nu_t, self.init_half_magnitude] + priors) <= 0 or self.epsilon < 0:
+        priors += [] if self.init_half_magnitude is None else [self.init_half_magnitude]
+        if min([self.init_nu_t] + priors) <= 0 or self.epsilon < 0:
             raise ValueError("init_nu_t, init_half_magnitude, init_c_r, init_c_t must be > 0 and epsilon >= 0")

@@ -28,7 +28,7 @@ class MultiheadPolarAttention(nn.Module):
 
     Parameters (per head [H]):
         omega        rotation frequencies [H, head_dim / 2] (buffer)
-        log_rho_sq   proportional key noise, rho^2 = exp(log_rho_sq): the logit gain 2 / (d rho^2)
+        log_rho_sq   proportional key noise, rho^2 = exp(log_rho_sq): the logit gain is 2 / (d rho^2) at most
         log_eta_sq   fixed key noise, eta^2 = exp(log_eta_sq) (key_magnitude; else eta = 0)
         log_nu_t     Student-t degrees of freedom, nu_t = exp(log_nu_t) (weight="student_t")
         log_c_r, log_c_t   radial and tangential prior precisions (step="proximal", shares="evidence")
@@ -54,12 +54,13 @@ class MultiheadPolarAttention(nn.Module):
                  else init_spectrally_coupled_rope(H, n_freqs, base=c.rope_base)[0])
         self.register_buffer("omega", omega)
 
+        # The logit gain 2 kappa / d is g at a key of norm m_0, where kappa is half its maximum 1 / rho^2 (with eta)
         gain = c.init_logit_gain if c.init_logit_gain is not None else math.sqrt(hd)
-        rho_sq = 2 / (hd * gain)
+        rho_sq = (1 if c.key_magnitude else 2) / (hd * gain)
+        m_0 = c.init_half_magnitude if c.init_half_magnitude is not None else math.sqrt(hd / 3)
         full = lambda v: torch.full((H,), float(v))
         self.log_rho_sq = nn.Parameter(full(math.log(rho_sq)))
-        self.log_eta_sq = (nn.Parameter(full(math.log(rho_sq * c.init_half_magnitude**2))) if c.key_magnitude
-                           else None)
+        self.log_eta_sq = nn.Parameter(full(math.log(rho_sq * m_0**2))) if c.key_magnitude else None
         self.log_nu_t = nn.Parameter(full(math.log(c.init_nu_t))) if c.weight == "student_t" else None
         proximal = c.step == "proximal"
         evidence_shares = proximal and c.shares == "evidence"

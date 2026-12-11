@@ -31,8 +31,9 @@ true ones (a buffer, as RoPE's); the projections and the per-head scalars are le
     polar.noeta   eta = 0 (the QK-norm weights)
     polar.norot   values not rotated
     polar.off     QK-norm attention as in the standard Transformer (eta = 0, values not rotated, output added)
-    polar.h1      polar with eta initialized for half-saturated precision at |k| = 1 rather than 0.1 (the default
-                  starts with kappa ~ 1 / rho^2 for every key here, where d kappa / d log eta^2 ~ eta^2 vanishes)
+    polar.h01     polar with eta initialized for half-saturated precision at |k| = 0.1 rather than the typical key
+                  norm (the earlier default: kappa ~ 1 / rho^2 for every key, where d kappa / d log eta^2 ~ eta^2
+                  vanishes, so eta stays where it started)
     softmax       standard RoPE dot-product attention (values not rotated, output added)
     softmax.rot   dot-product attention with rotated values
     <model>.x4    a stack of 4 such layers (each z <- z + layer(z)): later layers test the readings against the
@@ -71,8 +72,8 @@ REFERENCES = ("ml", "consensus", "sum", "mean", "last", "layer", "layer.irls", "
 VARIANTS = {"polar": {}, "polar.st": dict(weight="student_t"), "polar.noeta": dict(key_magnitude=False),
             "polar.norot": dict(rotate_values=False),
             "polar.off": dict(key_magnitude=False, rotate_values=False, step="add"),
-            "polar.h1": dict(init_half_magnitude=1.0)}
-MODELS = tuple(VARIANTS) + ("softmax", "softmax.rot", "polar.x4", "polar.h1.x4", "softmax.rot.x4")
+            "polar.h01": dict(init_half_magnitude=0.1)}
+MODELS = tuple(VARIANTS) + ("softmax", "softmax.rot", "polar.x4", "polar.h01.x4", "softmax.rot.x4")
 
 
 # ---------------------------------------------------------------------------------------------------

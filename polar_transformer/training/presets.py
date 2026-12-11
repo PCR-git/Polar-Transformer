@@ -71,8 +71,9 @@ BASE_ARGS = dict(
     polar_weight="exponential",       # "exponential" (softmax) or "student_t"
     polar_init_nu_t=16.0,             # initial nu_t of the Student-t weight
     polar_key_magnitude=True,         # learned eta^2: token-specific key precision (False: eta = 0, QK-norm attention)
-    polar_init_half_magnitude=0.1,    # eta^2 = rho^2 m_0^2 at init: kappa is half its maximum at |K| = m_0
-    polar_init_logit_gain=None,       # initial 2 / (d rho^2); None = sqrt(head_dim), the QK-norm baseline's
+    polar_init_half_magnitude=None,   # eta^2 = rho^2 m_0^2 at init: kappa is half its maximum at |K| = m_0; None =
+                                      # sqrt(head_dim / 3), the typical key norm at init
+    polar_init_logit_gain=None,       # initial gain 2 kappa / d at |K| = m_0; None = sqrt(head_dim), the QK-norm baseline's
     polar_step="proximal",            # "proximal" (radial-tangential step) or "add" (W_o v_bar, the standard block)
     polar_shares="evidence",          # "evidence" (alpha = W / (c + W)) or "fixed" (learned per head, learned-XSA-like)
     polar_init_c_r=None, polar_init_c_t=None,   # None = e^{-g}: the null slot of an orthogonal key (the baseline's null init)

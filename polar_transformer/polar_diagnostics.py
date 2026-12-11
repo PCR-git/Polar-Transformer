@@ -27,7 +27,7 @@ def polar_diagnostics(model, input_ids):
     One forward pass of a LanguageModel on input_ids [B, N] with metadata. Returns a dict:
         bins:      the position bins
         layers:    per Polar layer, a dict of the per-head scalars ([H] numpy arrays: rho_sq, eta_sq, gain = 2 / (d
-                   rho^2), c_r, c_t, nu_t, share_r, share_t, whichever exist), kappa_frac (mean kappa rho^2 per head),
+                   rho^2), the maximum, c_r, c_t, nu_t, share_r, share_t, whichever exist), kappa_frac (mean kappa rho^2 per head),
                    and log_W, alpha_r, alpha_t binned by position ([n_bins, H], mean over the batch; shares only with
                    evidence shares)
         resid_rms: RMS of the residual stream after each block (mean over tokens), [n_blocks]

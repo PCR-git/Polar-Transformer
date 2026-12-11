@@ -123,7 +123,7 @@ def test_training_logs_and_diagnostics():
     for e in d["layers"]:
         for k in ("alpha_r", "alpha_t"):
             assert ((e[k] >= 0) & (e[k] <= 1)).all() and e[k].shape == (len(d["bins"]), 4)
-        assert (e["alpha_r"].mean(1)[-1] > e["alpha_r"].mean(1)[0]) and abs(e["gain"] - 4.0).max() < 1e-5
+        assert (e["alpha_r"].mean(1)[-1] > e["alpha_r"].mean(1)[0]) and abs(e["gain"] - 8.0).max() < 1e-5
     assert "alpha_t" in format_polar_diagnostics(d, "init")
     assert model.training                                  # restored
 

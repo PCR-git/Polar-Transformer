@@ -231,27 +231,37 @@ def test_gradcheck():
 
 
 def test_initialization():
-    """At initialization: logit gain 2 / (d rho^2) = sqrt(head_dim) (the QK-norm baseline's), c_r = c_t = e^{-g} (the
-    baseline's null slot: log c + g = 0, cf. test_tied_priors_are_the_null_slot_baseline), or 1 when given, kappa
-    within 1% of its maximum for typical keys (eta^2 = rho^2 m_0^2, m_0 = 0.1), so the attention weights are close to
-    those of eta = 0."""
+    """At initialization: eta^2 = rho^2 m_0^2 with m_0 = sqrt(head_dim / 3), the typical key norm for inputs of RMS 1
+    under nn.Linear's default init, so typical keys sit at half the maximum precision, where kappa responds to eta
+    (eta's gradient is comparable to rho's; at m_0 = 0.1 it vanishes, the Stage 5 dead zone); the logit gain 2 kappa / d
+    is sqrt(head_dim) (the QK-norm baseline's) at |K| = m_0 and for typical keys, twice that at most, and exactly that
+    with eta = 0; c_r = c_t = e^{-g} (the baseline's null slot: log c + g = 0, cf.
+    test_tied_priors_are_the_null_slot_baseline), or 1 when given."""
     torch.manual_seed(0)
     cfg = dict(d_model=64, n_heads=4, head_dim=16)
     layer = MultiheadPolarAttention(PolarConfig(**cfg))
     p = layer.head_params()
-    close(2 / (16 * p["rho_sq"]), 4.0, 1e-5)
+    close(2 / (16 * p["rho_sq"]), 8.0, 1e-5)
+    close(p["eta_sq"] / p["rho_sq"], 16 / 3, 1e-5)
     close(p["c_r"], math.exp(-4.0), 1e-7)
     close(p["c_t"], math.exp(-4.0), 1e-7)
     p1 = MultiheadPolarAttention(PolarConfig(init_c_r=1.0, init_c_t=1.0, **cfg)).head_params()
     close(p1["c_r"], 1.0, 0)
     close(p1["c_t"], 1.0, 0)
+    plain = MultiheadPolarAttention(PolarConfig(key_magnitude=False, **cfg)).head_params()
+    close(2 / (16 * plain["rho_sq"]), 4.0, 1e-5)
+
     x = torch.randn(2, 32, 64)
     _, info = layer(x, return_metadata=True)
-    assert (info["kappa"] * p["rho_sq"] > 0.99).float().mean() > 0.99
-    plain = MultiheadPolarAttention(PolarConfig(key_magnitude=False, **cfg))
-    plain.load_state_dict({k: v for k, v in layer.state_dict().items() if k != "log_eta_sq"})
-    _, info0 = plain(x, return_metadata=True)
-    assert (info["attn_mat"] - info0["attn_mat"]).abs().max() < 1e-2
+    gain = 2 * info["kappa"] / 16
+    assert 0.8 * 4 < gain.median() < 1.2 * 4 and (gain < 8).all(), gain.median()
+    grads = {}
+    for m_0 in (None, 0.1):
+        torch.manual_seed(0)
+        l = MultiheadPolarAttention(PolarConfig(init_half_magnitude=m_0, **cfg))
+        l(x)[0].pow(2).sum().backward()
+        grads[m_0] = (l.log_eta_sq.grad.abs().mean() / l.log_rho_sq.grad.abs().mean()).item()
+    assert grads[None] > 0.3 and grads[0.1] < 1e-2, grads
 
 
 def test_numerics_float32_and_bfloat16():

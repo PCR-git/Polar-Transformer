@@ -70,7 +70,7 @@ def polar_config_from_args(args, d_model, n_heads, width):
                        weight=getattr(args, "polar_weight", "exponential"),
                        init_nu_t=getattr(args, "polar_init_nu_t", 16.0),
                        key_magnitude=getattr(args, "polar_key_magnitude", True),
-                       init_half_magnitude=getattr(args, "polar_init_half_magnitude", 0.1),
+                       init_half_magnitude=getattr(args, "polar_init_half_magnitude", None),
                        init_logit_gain=getattr(args, "polar_init_logit_gain", None),
                        step=getattr(args, "polar_step", "proximal"),
                        shares=getattr(args, "polar_shares", "evidence"),
